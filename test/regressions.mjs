@@ -437,3 +437,23 @@ t("2026-11-28 #4 موقع طلب سابق ينستخدم بس لما العمي�
   assert.ok(!src.includes('wantDelivery: p.type !== "pick"'), "an unknown type must not pull an old location");
   assert.ok(src.includes('wantDelivery: saidType === "del"'));
 });
+const dec = await import("../decisions.mjs");
+t("2026-11-30 لوحة الإدارة: هدف الفرع من الأيام المكتملة فقط، وسطر هنقرستيشن اليومي بتاريخ واحد ينقرأ", () => {
+  const apps = dec.parseApps([
+    ["2026-11-01", "هنقرستيشن", "43", "3٬555٫50", "", "", "", "2026-11-01 إلى 2026-11-09", ""],
+    ["2026-11-10", "هنقرستيشن", "6", "846٫00", "", "", "", "2026-11-10", ""],
+    ["2026-11-10", "ذا شفز", "1", "147٫50", "", "", "", "2026-11-10 إلى 2026-11-10", ""],
+    ["2026-10-18", "ذا شفز", "غير متوفر", "غير متوفر", "", "", "", "2026-10-18 إلى 2026-10-21", "ناقص"],
+  ]);
+  assert.equal(apps.length, 3, "a daily row with one date counts; a row without numbers does not");
+  const days = ["2026-11-09", "2026-11-10", "2026-11-11"].map(d => ({ d, sales: 1000, priced: 20, orders: 20, keys: [] }));
+  const b = dec.branchMonth(days, apps, "2026-11-12");
+  assert.equal(b.completeTo, "2026-11-10");
+  assert.equal(b.completeDays, 10); assert.equal(b.openDays, 1);
+  assert.equal(b.avg, Math.round((2000 + 3555.5 + 846 + 147.5) / 10 * 100) / 100, "missing board days count 0, apps through the last complete day");
+  assert.deepEqual(b.missing.map(m => m.from), ["2026-11-11", "2026-11-11"]);
+  assert.equal(dec.status(26, 43.6, 39), "warn", "one day under target with the 7-day average above = no decision");
+  assert.equal(dec.status(26, 30, 39), "bad");
+  const admin = fs.readFileSync(new URL("../public/admin.html", import.meta.url), "utf8");
+  assert.ok(admin.includes('id="dec"') && admin.includes("آخر إقفال مكتمل"));
+});

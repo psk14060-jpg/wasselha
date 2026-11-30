@@ -11,6 +11,7 @@ import crypto from "node:crypto";
 import { execRow, HEADERS } from "./execsummary.mjs";
 import { keyOf } from "./blacklist.mjs";
 import { read } from "./sheets.mjs";
+import { parseApps, parseWa, branchMonth, lastDay, TARGETS } from "./decisions.mjs";
 
 const APPS = ["chefz", "hunger", "keeta", "ninja"];
 const DIRECT = ["shop", "call", "wa", "web"];
@@ -124,19 +125,18 @@ export async function tvData(pool, now = Date.now()) {
 }
 
 // «مبيعات_التطبيقات» (written by Claude in Chrome and this board): daily rows only, per platform
-async function appsDaily() {
-  try {
-    const rows = await read("مبيعات_التطبيقات", "A2:I");
-    const num = v => { const n = Number(String(v ?? "").replace(/[٬,]/g, "").replace("٫", ".")); return Number.isFinite(n) ? n : null; };
-    return rows.filter(r => /^\d{4}-\d\d-\d\d$/.test(r[0] || "") && String(r[7] || "").startsWith(r[0] + " إلى " + r[0]))
-      .map(r => ({ d: r[0], platform: r[1], orders: num(r[2]), sales: num(r[3]) })).filter(r => r.sales != null);
-  } catch { return null; }
+// 2026-11-30: Hunger Station daily rows say only "2026-11-10" in the period column, so the old filter dropped them all
+async function appsRows() {
+  try { return parseApps(await read("مبيعات_التطبيقات", "A2:I")); } catch { return null; }
 }
 
 export async function adminData(pool, now = Date.now()) {
   const today = opDayOf(now);
   const days = await collectDays(pool, FIRST_DAY, today);
-  const apps = await appsDaily();
+  const appsAll = await appsRows();
+  const apps = appsAll && appsAll.filter(a => a.from === a.to).map(a => ({ d: a.from, platform: a.platform, orders: a.orders, sales: a.sales }));
+  const wa = await read("محادثات_واتساب", "A2:H").then(parseWa).catch(() => null);
+  const decision = appsAll ? { branch: branchMonth(days, appsAll, today), last: lastDay(days, appsAll, wa || new Map(), today), waRead: !!wa, targets: TARGETS } : null;
   const weeks = [];
   for (let ws = weekStart(FIRST_DAY); ws <= today; ws = addDays(ws, 7)) {
     const we = addDays(ws, 6);
@@ -152,7 +152,7 @@ export async function adminData(pool, now = Date.now()) {
   const full = weeks.filter(w => !w.partial);
   // today so far, for Hassan only (2026-11-26: «مبيعات اليوم» left the kitchen screen); compared with the same weekday last week
   const dayOf = d => { const x = days.find(y => y.d === d); return x ? { d, day: x.day, sales: x.sales, priced: x.priced, avg: x.priced ? r2(x.sales / x.priced) : 0, fees: x.fees, cancelled: x.cancelled, apps: x.apps, ch: x.ch } : null; };
-  return { at: now, today, weeks: weeks.reverse(), last: full[full.length - 1] || null, before: full[full.length - 2] || null, appsRead: !!apps,
+  return { at: now, today, decision, weeks: weeks.reverse(), last: full[full.length - 1] || null, before: full[full.length - 2] || null, appsRead: !!apps,
     day: dayOf(today), dayLastWeek: dayOf(addDays(today, -7)),
     // the week so far (Sunday → today) against the same days of last week (2026-11-28: the big cards are the last FULL week and looked frozen)
     weekSoFar: sumDays(days, weekStart(today), today), weekSoFarBefore: sumDays(days, addDays(weekStart(today), -7), addDays(today, -7)) };

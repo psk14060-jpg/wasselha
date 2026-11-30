@@ -122,6 +122,43 @@ tr.part td{color:var(--muted)} tr.part td.sales .cell i{background:var(--c3)}
 .today .td.hero{background:var(--olive);color:#fff;border-color:transparent}.today .td.hero .k,.today .td.hero .row,.today .td.hero .v small{color:rgba(255,255,255,.8)}
 .today .tdch{grid-column:1/-1;font-size:13px;color:var(--muted)}
 @media (max-width:560px){.today .tdgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* decision indicators (2026-11-30) */
+.dec{grid-column:1/-1;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.dec>*{min-width:0}
+.dec .miss{grid-column:1/-1;background:var(--orange-soft);border:1px solid var(--orange);border-radius:18px;padding:14px 18px;display:grid;gap:4px}
+.dec .miss b{color:var(--ink)}
+.dec .miss p{margin:0;font-size:13.5px}
+.dec .bh{grid-column:span 5;background:var(--ink);color:var(--bg);border-radius:18px;padding:16px 18px;display:grid;gap:8px;align-content:start}
+.dec .bh .k{font-size:13px;opacity:.8}
+.dec .bh .v{font-family:var(--f-mono);font-weight:700;font-size:42px;line-height:1;direction:ltr;text-align:right}
+.dec .bh .v small{font-family:var(--f-body);font-size:14px;font-weight:500;opacity:.8;margin-inline-start:6px}
+.dec .bh .pb{height:8px;border-radius:4px;background:rgba(127,127,127,.35);overflow:hidden}
+.dec .bh .pb i{display:block;height:100%;background:var(--orange)}
+.dec .bh p{margin:0;font-size:13px;line-height:1.6;opacity:.9}
+.dec .bh .sep{border-top:1px solid rgba(127,127,127,.35);padding-top:8px}
+.dec .dy{grid-column:span 7}
+.dec .chs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.dec .chs div{background:var(--surface-2);border-radius:12px;padding:8px 10px;display:grid;gap:1px}
+.dec .chs .t{font-size:12.5px;color:var(--muted)}
+.dec .chs .n{font-family:var(--f-mono);font-weight:700;font-size:18px;direction:ltr;text-align:right}
+.dec .chs .gone{background:transparent;border:1px dashed var(--line)}
+.dec .chs .gone .n{color:var(--bad);font-family:var(--f-body);font-size:15px;text-align:start}
+.dec .big{font-family:var(--f-mono);font-weight:700;font-size:32px;direction:ltr;unicode-bidi:isolate}
+.dec .list{grid-column:span 6}
+.dec .it{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:3px}
+.dec .it:first-of-type{border-top:0;padding-top:4px}
+.dec .it .h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dec .it .nm{font-weight:600;font-size:14.5px}
+.dec .it p{margin:0;font-size:13px;color:var(--muted);line-height:1.6}
+.dec .it p.do{color:var(--ink)}
+.dec .st{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.dec .st.ok{background:var(--good-soft);color:var(--good)}
+.dec .st.warn{background:var(--orange-soft);color:var(--olive-ink)}
+.dec .st.bad{background:var(--bad-soft);color:var(--bad)}
+.dec .st.info,.dec .st.none{background:var(--surface-2);color:var(--muted)}
+.dec .notes{grid-column:1/-1;border:1px dashed var(--line);border-radius:18px;padding:12px 18px;display:grid;gap:2px}
+.dec .notes p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.6}
+@media (max-width:980px){.dec .bh,.dec .dy,.dec .list{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -141,6 +178,8 @@ tr.part td{color:var(--muted)} tr.part td.sales .cell i{background:var(--c3)}
     <h1>لوحة الإدارة</h1>
     <div class="wk"><span class="pill" id="wkPill"></span><span class="pill" id="upd"></span></div>
   </header>
+
+  <div class="dec" id="dec"></div>
 
   <section class="card span12 today" aria-labelledby="tdH">
     <h2 id="tdH">اليوم حتى الآن</h2>
@@ -235,9 +274,67 @@ function renderToday(x){
   $("today").innerHTML = T.map(([k, g, fm, dir, unit, hero]) => `<div class="td${hero ? " hero" : ""}"><div class="k">${k}</div><div class="v">${fm(g(t))}${unit ? `<small>${unit}</small>` : ""}</div><div class="row"><span>الأسبوع الماضي: <span class="num">${p ? fm(g(p)) : "—"}</span></span></div></div>`).join("")
     + `<div class="tdch">المحل <b class="num">${f0(t.ch.shop)}</b> · اتصال <b class="num">${f0(t.ch.call)}</b> · واتساب <b class="num">${f0(t.ch.wa)}</b> · الموقع <b class="num">${f0(t.ch.web)}</b> · ملغي <b class="num">${f0(t.cancelled)}</b> · طلبات التطبيقات <b class="num">${f0(t.apps)}</b></div>`;
 }
+// decision indicators (Hassan 2026-11-30): branch target first, then the last closed day; a day alone never makes a decision
+const DAYN = ["الأحد","الإثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+const dname = d => DAYN[new Date(d + "T00:00:00Z").getUTCDay()] + " " + Number(d.slice(8,10)) + "/" + Number(d.slice(5,7));
+const N = s => `<span class="num">${s}</span>`;
+function stOf(v, avg7, t, low){ if (v == null) return "none"; const ok = y => y != null && (low ? y <= t : y >= t); return ok(v) ? "ok" : ok(avg7) ? "warn" : "bad"; }
+function renderDecision(x){
+  const D = x.decision, el = $("dec");
+  if (!D) { el.innerHTML = `<p class="hint" style="grid-column:1/-1">ما قدرت أقرأ «مبيعات_التطبيقات» من الشيت الحين، فهدف الفرع غير متاح.</p>`; return; }
+  const b = D.branch, L = D.last, T = D.targets;
+  let h = "";
+  if (b.missing.length) h += `<div class="miss"><p><b>كشوف تطبيقات ناقصة، فرقم الفرع واقف عند ${b.completeTo ? dname(b.completeTo) : "بداية الشهر"}</b></p>`
+    + b.missing.map(m => `<p>• <b>${m.platform}:</b> ${m.last ? "آخر يوم مكتوب " + dname(m.last) + "، ناقص من " + dname(m.from) : "ما فيه أي يوم مكتوب"}</p>`).join("")
+    + `<p>المالك: كتابة كشوف التطبيقات في «مبيعات_التطبيقات» (يُحدد اسمه)</p></div>`;
+  const pct = b.avg ? Math.min(100, b.avg / b.target * 100) : 0;
+  h += `<section class="bh" aria-label="هدف الفرع"><div class="k">متوسط مبيعات الفرع اليومية في الشهر (المباشر + التطبيقات)</div>
+    <div class="v">${b.avg == null ? "—" : f0(b.avg)}<small>ريال من هدف ${f0(b.target)}</small></div>
+    <div class="pb"><i style="width:${pct}%"></i></div>
+    <p>${b.avg == null ? "ما فيه أيام مكتملة القنوات في هذا الشهر للحين." : (b.gap > 0 ? `ينقصنا <b>${N(f0(b.gap))} ريال يوميًا</b>` : `فوق الهدف بـ <b>${N(f0(-b.gap))} ريال يوميًا</b>`) + ` · من ${N(b.completeDays)} يوم مكتمل${b.openDays ? ` فقط` : ""}${b.completeTo ? ` · آخر إقفال مكتمل: ${dname(b.completeTo)}` : ""}`}</p>
+    ${b.openDays ? `<p class="sep">${N(b.openDays)} يوم بعده ما تدخل المتوسط حتى تُكتب الكشوف. المباشر وحده فيها: متوسط <b>${N(f0(b.openDirectAvg))}</b> ريال يوميًا، وهذا ليس رقم الفرع.</p>` : ""}</section>`;
+  if (L) {
+    const appsOk = L.apps.every(a => a.written), daySales = L.direct.sales + L.apps.reduce((s, a) => s + a.sales, 0);
+    h += `<section class="card dy"><h2>${dname(L.d)} · آخر يوم مقفل</h2>
+      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="big">${f0(appsOk ? daySales : L.direct.sales)}</span><span class="hint" style="margin:0">ريال · ${appsOk ? "كل القنوات" : "المباشر فقط، التطبيقات ناقصة"}</span>
+      ${appsOk ? `<span class="st ${daySales >= b.target ? "ok" : "warn"}">${daySales >= b.target ? "فوق" : "تحت"} هدف الفرع بـ ${N(f0(Math.abs(daySales - b.target)))}</span>` : ""}</div>
+      <div class="chs"><div><span class="t">المباشر</span><span class="n">${f0(L.direct.sales)}</span><span class="t">${N(f0(L.direct.priced))} طلب</span></div>
+      ${L.apps.map(a => a.written ? `<div><span class="t">${a.platform}</span><span class="n">${f0(a.sales)}</span><span class="t">${N(f0(a.orders))} طلب</span></div>` : `<div class="gone"><span class="t">${a.platform}</span><span class="n">ناقص</span><span class="t">لا كشف</span></div>`).join("")}</div></section>`;
+    const items = [];
+    const o = L.orders, sO = stOf(o.v, o.avg7, o.t);
+    items.push({ s: sO, nm: "الطلبات المباشرة", v: `${N(f0(o.v))} <span>· الهدف ${N(o.t)}</span>`,
+      do: sO === "ok" ? "" : sO === "warn" ? `لا قرار: يوم واحد. متوسط آخر 7 أيام ${N(f1(o.avg7))} فوق الهدف.` : `متوسط آخر 7 أيام ${N(f1(o.avg7))} تحت الهدف. أول ما يُفحص: أي قناة وأي أيام نزلت، ثم الإعلان أو رسالة المنقطعين.`, own: "التسويق" });
+    const a = L.avg, sA = stOf(a.v, a.avg7, a.t);
+    items.push({ s: sA, nm: "متوسط الطلب المباشر", v: `${N(f1(a.v))} ريال <span>· الهدف ${N(a.t)}</span>`,
+      do: sA === "ok" ? "" : sA === "warn" ? `لا قرار: متوسط آخر 7 أيام ${N(f1(a.avg7))} ريال فوق الهدف.` : `متوسط آخر 7 أيام ${N(f1(a.avg7))} ريال. أول ما يُفحص: أي التشكيلات الكبيرة نزلت، ثم اقتراح الإضافات في الرد.`, own: "التشغيل" });
+    const lt = L.late, sL = stOf(lt.v, lt.avg7, lt.t, true);
+    items.push({ s: sL, nm: "نسبة التأخير", v: `${N(pc(lt.v))} <span>· ${N(lt.n)} من ${N(lt.of)} · الهدف ${N(pc(lt.t))}</span>`,
+      do: (lt.n ? `في خروج المندوب ${N(lt.out)}، في التحضير ${N(lt.prep)}. ` : "") + (sL === "ok" ? "" : sL === "warn" ? `لا قرار: متوسط 7 أيام ${N(pc(lt.avg7))}.` : `متوسط 7 أيام ${N(pc(lt.avg7))}. أول ما يُفحص: أين انتظر الطلب وكم دقيقة، ولا يُضاف عامل قبل معرفة المرحلة.`), own: "التشغيل" });
+    const r = L.reply, sR = r ? stOf(r.v, null, r.t, true) : "none";
+    items.push({ s: r ? (sR === "bad" ? "warn" : sR) : "none", nm: "أول رد في الواتساب", v: r ? `${N(f1(r.v))} دقيقة <span>· الوسيط · الهدف ${N(r.t)}</span>` : `<span>سطر هذا اليوم غير موجود في «محادثات_واتساب»</span>`,
+      do: r && sR !== "ok" ? "أول ما يُفحص: الساعات اللي تأخر فيها الرد ومن كان مسؤولًا عنه." : r && r.noReply ? `${N(r.noReply)} محادثة بلا رد` : "", own: "مسؤول الواتساب" });
+    if (L.conv) items.push({ s: "info", nm: "تحويل الواتساب", v: `${N(pc(L.conv.v))} <span>· ${N(L.conv.ordered)} من ${N(L.conv.convs)}</span>`, do: "قبل أي تغيير سعر: أسباب «ضاعت_مبيعة» (موعد، منطقة، صنف، سعر).", own: "التسويق والتشغيل" });
+    items.push({ s: "info", nm: "قيمة الملغي", v: `${N(f0(L.cancelled.value))} ريال <span>· ${N(f0(L.cancelled.n))} طلب${L.cancelled.share != null ? ` · ${N(pc(L.cancelled.share))}` : ""}</span>`, do: "بقيمة البيع، منفصلة عن الهدر.", own: "التشغيل" });
+    items.push({ s: "info", nm: "تكلفة الهدر", v: `${N(f1(L.waste))} ريال`, do: "بالتكلفة شامل الضريبة، لا تُجمع مع الملغي.", own: "التشغيل" });
+    items.push({ s: "info", nm: "المتكررون بين العملاء المعروفين", v: `${N(pc(L.repeat.share))} <span>· ${N(L.repeat.repeat)} من ${N(L.repeat.known)}</span>`, do: "عملاء المحل بدون رقم خارج الحساب واتجاه الفرق مجهول. نسبة الطلبات المرتبطة بعميل: غير متاحة بعد.", own: "التسويق" });
+    const label = { ok: "على الهدف", warn: "يوم تحت الهدف", bad: "تحت الهدف", info: "متابعة", none: "غير متاح" };
+    const row = i => `<div class="it"><div class="h"><span class="nm">${i.nm}</span><span class="st ${i.s}">${label[i.s]}</span></div><p class="do">${i.v}</p>${i.do ? `<p>${i.do}</p>` : ""}<p>المالك: ${i.own}</p></div>`;
+    const off = items.filter(i => i.s === "warn" || i.s === "bad"), rest = items.filter(i => !(i.s === "warn" || i.s === "bad"));
+    h += `<section class="card list"><h2>أين الانحراف ومن يتابعه</h2>${off.length ? off.map(row).join("") : `<p class="hint" style="margin:8px 0 0">ما فيه مؤشر تحت هدفه في هذا اليوم.</p>`}</section>`;
+    h += `<section class="card list"><h2>على الهدف والمتابعة</h2>${rest.map(row).join("")}</section>`;
+    const notes = [];
+    if (L.waMissing.length) notes.push(`سطر «محادثات_واتساب» غير موجود لـ: ${L.waMissing.map(dname).join("، ")}.`);
+    notes.push("المبالغ شاملة الضريبة. هل هدف 3,000 شامل الضريبة؟ يحتاج تأكيدًا.");
+    notes.push("التطبيقات بسعر المنيو قبل خصومات المطعم والعمولة والرسوم: مبيعات لا صافي محوّل.");
+    notes.push("أيام التطبيق قبل آخر يوم مكتوب وليس لها سطر تُحسب صفرًا.");
+    notes.push("التأخير يعدّ الطلب المتأخر عند جاهزيته أو خروجه، وقد يختلف عن عدد المراحل المتأخرة في «الإلغاء والتأخير».");
+    h += `<div class="notes">${notes.map(n => `<p>• ${n}</p>`).join("")}</div>`;
+  }
+  el.innerHTML = h;
+}
 function render(x){
   $("upd").textContent = "آخر تحديث " + new Date(x.at).toLocaleString("ar-SA-u-nu-latn-ca-gregory",{hour:"2-digit",minute:"2-digit",day:"numeric",month:"short",timeZone:"Asia/Riyadh"});
-  renderToday(x); renderWeekSoFar(x);
+  renderDecision(x); renderToday(x); renderWeekSoFar(x);
   const a = x.last, b = x.before;
   const full = x.weeks.filter(w => !w.partial).slice().reverse(); // oldest → newest
   $("wkPill").innerHTML = a ? `آخر أسبوع كامل: <b>${rng(a.from, a.to)}</b>` : "ما فيه أسبوع كامل للحين";
