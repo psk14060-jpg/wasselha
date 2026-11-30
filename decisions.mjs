@@ -80,6 +80,29 @@ export function lastDay(days, apps, wa, today) {
   };
 }
 
+// chart series (Hassan 2026-11-30: «حشو بيانات بدون رسوم»): the month's days as bars (direct + apps known per day),
+// and the last 14 closed days for each indicator's trend line. Apps written as a multi-day total are not spread over days.
+export function series(days, apps, wa, today, completeTo) {
+  const yest = addDays(today, -1), mStart = yest.slice(0, 8) + "01", from14 = addDays(yest, -13);
+  const dayOf = d => days.find(y => y.d === d);
+  const month = [];
+  for (let d = mStart; d <= yest; d = addDays(d, 1)) {
+    const x = dayOf(d), daily = apps.filter(a => a.from === d && a.to === d);
+    month.push({ d, direct: x ? Number(x.sales) || 0 : 0, apps: completeTo && d <= completeTo ? r2(daily.reduce((s, a) => s + a.sales, 0)) : null });
+  }
+  const lumps = apps.filter(a => a.from !== a.to && a.from >= mStart && a.to <= yest).map(a => ({ platform: a.platform, from: a.from, to: a.to, sales: a.sales }));
+  const trend = [];
+  for (let d = from14; d <= yest; d = addDays(d, 1)) {
+    const x = dayOf(d), w = wa.get(d);
+    if (!x) { trend.push({ d }); continue; }
+    const late = (Number(x.lateOut) || 0) + (Number(x.latePrep) || 0), known = x.keys.length;
+    trend.push({ d, orders: x.priced, avg: x.priced ? r2(x.sales / x.priced) : null, late: x.orders ? r2(late / x.orders) : null,
+      reply: w ? w.median : null, conv: w && w.convs ? r2(w.ordered / w.convs) : null,
+      cancelled: x.cancelledValue, waste: x.waste, repeat: known ? r2(x.keys.filter(([, f]) => f < d).length / known) : null });
+  }
+  return { month, lumps, trend };
+}
+
 // green / amber / red for a target indicator: the day alone never makes a decision; the 7-day average decides
 export function status(v, avg7, t, lowerIsBetter) {
   if (v == null) return "none";

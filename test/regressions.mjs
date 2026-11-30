@@ -455,5 +455,5 @@ t("2026-11-30 لوحة الإدارة: هدف الفرع من الأيام ال�
   assert.equal(dec.status(26, 43.6, 39), "warn", "one day under target with the 7-day average above = no decision");
   assert.equal(dec.status(26, 30, 39), "bad");
   const admin = fs.readFileSync(new URL("../public/admin.html", import.meta.url), "utf8");
-  assert.ok(admin.includes('id="dec"') && admin.includes("آخر إقفال مكتمل"));
+  assert.ok(admin.includes('id="dec"') && admin.includes("monthChart") && admin.includes("trendChart"));
 });

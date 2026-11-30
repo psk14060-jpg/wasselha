@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { execRow, HEADERS } from "./execsummary.mjs";
 import { keyOf } from "./blacklist.mjs";
 import { read } from "./sheets.mjs";
-import { parseApps, parseWa, branchMonth, lastDay, TARGETS } from "./decisions.mjs";
+import { parseApps, parseWa, branchMonth, lastDay, series, TARGETS } from "./decisions.mjs";
 
 const APPS = ["chefz", "hunger", "keeta", "ninja"];
 const DIRECT = ["shop", "call", "wa", "web"];
@@ -136,7 +136,11 @@ export async function adminData(pool, now = Date.now()) {
   const appsAll = await appsRows();
   const apps = appsAll && appsAll.filter(a => a.from === a.to).map(a => ({ d: a.from, platform: a.platform, orders: a.orders, sales: a.sales }));
   const wa = await read("محادثات_واتساب", "A2:H").then(parseWa).catch(() => null);
-  const decision = appsAll ? { branch: branchMonth(days, appsAll, today), last: lastDay(days, appsAll, wa || new Map(), today), waRead: !!wa, targets: TARGETS } : null;
+  let decision = null;
+  if (appsAll) {
+    const branch = branchMonth(days, appsAll, today), waM = wa || new Map();
+    decision = { branch, last: lastDay(days, appsAll, waM, today), series: series(days, appsAll, waM, today, branch.completeTo), waRead: !!wa, targets: TARGETS };
+  }
   const weeks = [];
   for (let ws = weekStart(FIRST_DAY); ws <= today; ws = addDays(ws, 7)) {
     const we = addDays(ws, 6);
