@@ -173,6 +173,16 @@ tr.part td{color:var(--muted)} tr.part td.sales .cell i{background:var(--c3)}
 .dec .fh-pace{margin-top:8px;font-size:14px;padding:6px 10px;border-radius:10px;display:inline-block}
 .dec .fh-pace.ok{background:var(--good-soft);color:var(--good)}.dec .fh-pace.warn{background:var(--warn-soft);color:var(--warn)}
 .dec .fh-pace b{font-family:var(--f-mono)}
+.dec .ftoday{grid-column:1/-1;display:grid;gap:4px}
+.dec .fto-k{font-size:13.5px;color:var(--muted)}
+.dec .fto-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 18px}
+.dec .fto-v{font-family:var(--f-mono);font-weight:700;font-size:40px;line-height:1.05;direction:ltr}
+.dec .fto-v small{font-family:var(--f-body);font-size:14px;color:var(--muted);font-weight:500;margin-inline-start:6px}
+.dec .fto-m{display:flex;gap:12px;font-size:14px;color:var(--ink)}
+.dec .fto-c{font-size:13.5px;font-weight:600}
+.dec .fto-c span{font-weight:400;color:var(--muted)}
+.dec .fto-c.up{color:var(--good)}.dec .fto-c.down{color:var(--bad)}
+.dec .fto-s{font-size:12px;color:var(--muted)}
 /* focused screen (2026-12-01) */
 .dec .fhero{grid-column:1/-1;display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:20px;align-items:center}
 .dec .fh-k{color:var(--muted);font-size:13.5px}
@@ -399,7 +409,15 @@ function renderDecision(x){
   const st = b.missing.length ? ["bad", "البيانات ناقصة"] : b.avg == null ? ["none", "ما فيه أيام مكتملة"] : b.avg >= b.target ? ["ok", "على الهدف"] : ["warn", "تحت الهدف"];
   const pct = b.avg ? Math.min(100, b.avg / b.target / 1.2 * 100) : 0;
   const mon = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"][Number(b.month.slice(5)) - 1];
-  let h = `<section class="card fhero" aria-label="هدف الفرع"><div class="fh-txt">
+  // today so far, against the same hour of the same day last week (Hassan 2026-12-01: «مبيعات اليوم لم تعد تظهر»)
+  const T = x.day, P = x.dayLastWeekSoFar;
+  const chg = T && P && P.sales ? Math.round((T.sales - P.sales) / P.sales * 100) : null;
+  let h = `<section class="card ftoday" aria-label="اليوم حتى الآن"><div class="fto-k">اليوم حتى الآن${T ? ` · ${T.day}` : ""}</div>
+    <div class="fto-row"><div class="fto-v">${T ? f0(T.sales) : "0"}<small>ريال</small></div>
+      <div class="fto-m"><span>${N(T ? f0(T.priced) : 0)} طلب</span>${T && T.priced ? `<span>متوسط ${N(f1(T.avg))}</span>` : ""}</div>
+      ${chg != null ? `<div class="fto-c ${chg >= 0 ? "up" : "down"}">${chg >= 0 ? "▲" : "▼"} ${N(Math.abs(chg) + "٪")} عن نفس الوقت ${P ? "يوم " + dname(P.d).split(" ")[0] + " الماضي" : ""} <span>(${N(f0(P.sales))})</span></div>` : P ? `<div class="fto-c">نفس الوقت الأسبوع الماضي: ${N(f0(P.sales))}</div>` : ""}</div>
+    <div class="fto-s">المبيعات المباشرة بعد المرتجع، بدون التوصيل وذا شفز. التطبيقات تنضاف من كشوفها.</div></section>`;
+  h += `<section class="card fhero" aria-label="هدف الفرع"><div class="fh-txt">
     <div class="fh-k">متوسط مبيعات الفرع اليومية · ${mon}</div>
     <div class="fh-v">${b.avg == null ? "—" : f0(b.avg)}<small>ريال</small></div>
     <div class="gauge" aria-hidden="true"><i style="width:${pct}%;background:${SCOL[st[0] === "bad" ? "warn" : st[0]]}"></i><span class="tk" style="inset-inline-start:${100 / 1.2}%"></span></div>

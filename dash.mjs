@@ -33,10 +33,11 @@ export function codeOk(kind, code) {
 export const codeSet = kind => !!(kind === "admin" ? process.env.OWNER_CODE : process.env.TV_CODE);
 
 // one object per operating day, built with execRow (the same numbers as «الملخص_التنفيذي») + prep minutes and lateness by stage
-export async function collectDays(pool, from, to) {
+// cut (ms): only orders that came in before it — «today so far» against the same hour a week ago (Hassan 2026-12-01)
+export async function collectDays(pool, from, to, cut = null) {
   const q = (sql, p) => pool.query(sql, p).then(r => r.rows).catch(() => []);
   const orders = await q(`SELECT id, num, op_day::text AS d, source, type, status, area, total, delivery_fee, due, travel_min, wa_from, phone, created
-    FROM orders WHERE op_day BETWEEN $1 AND $2 AND status NOT IN ('pending','dismissed')`, [from, to]);
+    FROM orders WHERE op_day BETWEEN $1 AND $2 AND status NOT IN ('pending','dismissed') AND ($3::bigint IS NULL OR created <= $3::bigint)`, [from, to, cut]);
   const rw = await q("SELECT op_day::text AS d, kind, amount, cost FROM returns_waste WHERE op_day BETWEEN $1 AND $2", [from, to]);
   const ids = orders.map(o => o.id);
   const events = ids.length ? await q("SELECT order_id, to_status, at FROM order_events WHERE order_id = ANY($1) AND kind='status' ORDER BY at", [ids]) : [];
@@ -162,6 +163,7 @@ export async function adminData(pool, now = Date.now()) {
   const dayOf = d => { const x = days.find(y => y.d === d); return x ? { d, day: x.day, sales: x.sales, priced: x.priced, avg: x.priced ? r2(x.sales / x.priced) : 0, fees: x.fees, cancelled: x.cancelled, apps: x.apps, ch: x.ch } : null; };
   return { at: now, today, decision, weeks: weeks.reverse(), last: full[full.length - 1] || null, before: full[full.length - 2] || null, appsRead: !!apps,
     day: dayOf(today), dayLastWeek: dayOf(addDays(today, -7)),
+    dayLastWeekSoFar: await collectDays(pool, addDays(today, -7), addDays(today, -7), now - 7 * 864e5).then(r => r[0] ? { d: r[0].d, sales: r[0].sales, priced: r[0].priced } : null).catch(() => null),
     // the week so far (Sunday → today) against the same days of last week (2026-11-28: the big cards are the last FULL week and looked frozen)
     weekSoFar: sumDays(days, weekStart(today), today), weekSoFarBefore: sumDays(days, addDays(weekStart(today), -7), addDays(today, -7)) };
 }

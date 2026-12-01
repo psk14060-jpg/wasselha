@@ -487,3 +487,9 @@ t("2026-12-01 الشاشة المركزة: 3 قرارات بالأكثر، ال�
   assert.equal(ok.cards.length, 0);
   assert.equal(ok.tiles.length, 4);
 });
+t("2026-12-01 مبيعات اليوم ظاهرة في أعلى الشاشة المركزة ومقارنة بنفس الوقت الأسبوع الماضي", () => {
+  const admin = fs.readFileSync(new URL("../public/admin.html", import.meta.url), "utf8");
+  assert.ok(admin.includes("اليوم حتى الآن") && admin.includes("dayLastWeekSoFar"));
+  const d = fs.readFileSync(new URL("../dash.mjs", import.meta.url), "utf8");
+  assert.ok(d.includes("created <= $3::bigint") && d.includes("dayLastWeekSoFar"));
+});
