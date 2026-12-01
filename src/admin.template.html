@@ -170,6 +170,49 @@ tr.part td{color:var(--muted)} tr.part td.sales .cell i{background:var(--c3)}
 .dec .hit{cursor:pointer}
 @media (max-width:980px){.dec .kp,.dec .kp.sm{grid-column:span 6}.dec .br{grid-template-columns:1fr}}
 @media (max-width:560px){.dec .kp{grid-column:1/-1}.dec .kp.sm{grid-column:span 6}.dec .kp.sm .v{font-size:22px}.dec .kp .v{font-size:28px}.dec .hero .v{font-size:38px}.dec .kp.sm .sm-t{font-size:12px}}
+.dec .fh-pace{margin-top:8px;font-size:14px;padding:6px 10px;border-radius:10px;display:inline-block}
+.dec .fh-pace.ok{background:var(--good-soft);color:var(--good)}.dec .fh-pace.warn{background:var(--warn-soft);color:var(--warn)}
+.dec .fh-pace b{font-family:var(--f-mono)}
+/* focused screen (2026-12-01) */
+.dec .fhero{grid-column:1/-1;display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:20px;align-items:center}
+.dec .fh-k{color:var(--muted);font-size:13.5px}
+.dec .fh-v{font-family:var(--f-mono);font-weight:700;font-size:52px;line-height:1.05;direction:ltr;text-align:right}
+.dec .fh-v small{font-family:var(--f-body);font-size:15px;color:var(--muted);font-weight:500;margin-inline-start:6px}
+.dec .fh-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.dec .fh-line b{font-family:var(--f-mono)}
+.dec .fh-sub{font-size:12.5px;color:var(--muted);margin-top:6px}
+.dec .fdec{grid-column:1/-1;display:grid;gap:10px}
+.dec .fdec h2{margin:0}
+.dec .dc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:4px;background:var(--surface)}
+.dec .dc.bad{background:var(--bad-soft);border-color:transparent}
+.dec .dc.warn{background:var(--warn-soft);border-color:transparent}
+.dec .dc-h{display:flex;gap:10px;align-items:center}
+.dec .dc-h h3{margin:0;font-size:16px;font-weight:700}
+.dec .dc-n{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--ink);color:var(--bg)}
+.dec .dc p{margin:0;font-size:13.5px;line-height:1.6}
+.dec .dc-why{color:var(--ink)}
+.dec .dc-act{background:var(--surface);border-radius:10px;padding:6px 10px}
+.dec .dc-own{font-size:12.5px;color:var(--muted)}
+.dec .dc-none{display:flex;gap:8px;align-items:center;font-size:15px}
+.dec .ftiles{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.dec .ft{display:grid;gap:4px;align-content:start}
+.dec .ft-h{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:600}
+.dec .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.dec .dot.ok{background:var(--good)}.dec .dot.bad{background:var(--bad)}.dec .dot.none{background:var(--flat)}
+.dec .ft-v{font-family:var(--f-mono);font-weight:700;font-size:30px;direction:ltr;text-align:right}
+.dec .ft-v small{font-family:var(--f-body);font-size:12.5px;color:var(--muted);font-weight:500;margin-inline-start:4px}
+.dec .ft-s{font-size:12.5px;color:var(--muted)}
+.dec .ft-t{font-size:12.5px;font-weight:600}
+.dec .ft-t.up{color:var(--good)}.dec .ft-t.down{color:var(--bad)}
+.dec .ft-note{grid-column:1/-1;margin:0}
+details.allx{grid-column:1/-1}
+details.allx>summary{cursor:pointer;list-style:none;padding:14px 18px;border-radius:14px;background:var(--surface);border:1px solid var(--line);font-weight:600;font-size:14.5px}
+details.allx>summary::-webkit-details-marker{display:none}
+details.allx>summary::after{content:" ▾";color:var(--muted)}
+details.allx[open]>summary::after{content:" ▴"}
+.allgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;margin-top:14px}
+@media (max-width:980px){.dec .fhero{grid-template-columns:1fr}.dec .ftiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.dec .fh-v{font-size:42px}.dec .ft-v{font-size:24px}}
 </style>
 </head>
 <body>
@@ -192,6 +235,7 @@ tr.part td{color:var(--muted)} tr.part td.sales .cell i{background:var(--c3)}
 
   <div class="dec" id="dec"></div>
 
+  <details class="allx" id="allx"><summary>كل الأرقام والتفاصيل</summary><div class="allgrid">
   <section class="card span12 today" aria-labelledby="tdH">
     <h2 id="tdH">اليوم حتى الآن</h2>
     <p class="hint" id="tdHint"></p>
@@ -234,6 +278,7 @@ tr.part td{color:var(--muted)} tr.part td.sales .cell i{background:var(--c3)}
     <p class="hint">الأسبوع من الأحد إلى نهاية دوام السبت. المبيعات = القنوات المباشرة بعد المرتجع، بدون التوصيل وذا شفز، شاملة الضريبة. متوسط الطلب = المبيعات ÷ الطلبات المسعّرة.</p>
     <div class="tw"><table id="weeks"></table></div>
   </section>
+  </div></details>
 </main>
 
 <script>
@@ -299,9 +344,9 @@ function stOf(v, avg7, t, low){ if (v == null) return "none"; const ok = y => y 
 const tipAttr = s => `data-tip="${esc(s)}"`;
 
 // month columns: direct (+ apps stacked where the statements are written), open days direct only and faded; target line
-function monthChart(b, S, W){
+function monthChart(b, S, W, compact){
   const M = S.month, n = M.length; if (!n) return "";
-  W = Math.max(300, Math.round(W || 720)); const H = W < 500 ? 200 : 230, L = 40, R = 6, T = 14, B = 26, iw = W - L - R, ih = H - T - B;
+  W = Math.max(300, Math.round(W || 720)); const H = compact ? (W < 500 ? 170 : 190) : W < 500 ? 200 : 230, L = 40, R = 6, T = 14, B = 26, iw = W - L - R, ih = H - T - B;
   const top = Math.max(b.target * 1.2, ...M.map(m => m.direct + (m.apps || 0)));
   const step = top > 4000 ? 2000 : 1000, max = Math.ceil(top / step) * step;
   const y = v => T + ih - v / max * ih, slot = iw / n, bw = Math.min(24, slot - 2);
@@ -316,7 +361,7 @@ function monthChart(b, S, W){
     if (m.apps) g += bar(x, d1 - 2, a1 - 2, "var(--s-apps)", 1, true);
     const tot = m.direct + (m.apps || 0);
     g += `<rect class="hit" x="${W - R - (i + 1) * slot}" y="${T}" width="${slot}" height="${ih}" fill="transparent" ${tipAttr(`${dname(m.d)}\nالمباشر ${f0(m.direct)}` + (open ? "\nالتطبيقات: ناقصة" : `\nالتطبيقات ${f0(m.apps)}\nالمجموع ${f0(tot)}`))}/>`;
-    if (i % Math.ceil(n / (W < 500 ? 5 : 8)) === 0 || i === n - 1) g += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--muted)">${dshort(m.d)}</text>`;
+    if (i % Math.ceil(n / (W < 500 ? 5 : 8)) === 0 || (i === n - 1 && i % Math.ceil(n / (W < 500 ? 5 : 8)) > 2)) g += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--muted)">${dshort(m.d)}</text>`;
   });
   g += `<line x1="${L}" x2="${W - R}" y1="${y(b.target)}" y2="${y(b.target)}" stroke="var(--ink)" stroke-width="1.5"/><text x="${W - R}" y="${y(b.target) - 5}" text-anchor="end" direction="ltr" font-size="11.5" font-weight="700" fill="var(--ink)" stroke="var(--surface)" stroke-width="4" paint-order="stroke">هدف ${f0(b.target)}</text>`;
   return `<div class="lgd"><span><i style="background:var(--s-direct)"></i>المباشر</span><span><i style="background:var(--s-apps)"></i>التطبيقات</span><span><i style="background:var(--s-direct);opacity:.4"></i>التطبيقات ناقصة</span></div>
@@ -344,55 +389,37 @@ function bullet(v, t, low, s){
 }
 let lastDec = null;
 addEventListener("resize", () => { if (lastDec) renderDecision(lastDec); });
+// the focused screen (Hassan 2026-12-01: «مزدحمة… نريد شاشة مركزة تساعدني على اتخاذ القرار»):
+// 1) are we on target  2) what needs a decision today (3 at most)  3) four numbers of the last 7 days. Everything else is folded.
 function renderDecision(x){
   lastDec = x;
   const D = x.decision, el = $("dec");
   if (!D) { el.innerHTML = `<p class="hint" style="grid-column:1/-1">ما قدرت أقرأ «مبيعات_التطبيقات» من الشيت الحين، فهدف الفرع غير متاح.</p>`; return; }
-  const b = D.branch, L = D.last, S = D.series, TR = S.trend, dates = TR.map(t => t.d);
-  let h = "";
-  if (b.missing.length) h += `<div class="miss"><b>كشوف ناقصة:</b>${b.missing.map(m => `<span class="chip">${m.platform} من ${dshort(m.from)}</span>`).join("")}<span>رقم الفرع واقف عند ${b.completeTo ? dname(b.completeTo) : "بداية الشهر"}</span></div>`;
-  const pct = b.avg ? Math.min(100, b.avg / b.target / 1.2 * 100) : 0, gs = b.avg == null ? "none" : b.avg >= b.target ? "ok" : "warn";
-  h += `<section class="card br"><div class="hero"><div class="k">متوسط مبيعات الفرع اليومية · ${b.month.slice(5)}/${b.month.slice(0,4)}</div>
-    <div class="v">${b.avg == null ? "—" : f0(b.avg)}<small>ريال</small></div>
-    <div class="gauge" aria-hidden="true"><i style="width:${pct}%;background:${SCOL[gs]}"></i><span class="tk" style="inset-inline-start:${100 / 1.2}%"></span></div>
-    <p>${b.avg == null ? "ما فيه أيام مكتملة للحين." : b.gap > 0 ? `ينقصنا <b>${N(f0(b.gap))}</b> ريال يوميًا عن ${N(f0(b.target))}` : `فوق الهدف بـ <b>${N(f0(-b.gap))}</b> ريال يوميًا`}</p>
-    <p>${N(b.completeDays)} يوم مكتمل${b.openDays ? ` · ${N(b.openDays)} ناقص` : ""}${b.appsShare != null ? ` · التطبيقات ${N(pc(b.appsShare))}` : ""}</p>
-    ${b.openDays ? `<p>المباشر وحده في الأيام الناقصة: <b>${N(f0(b.openDirectAvg))}</b> يوميًا</p>` : ""}</div>
-    <div class="chart">${monthChart(b, S, el.clientWidth - (innerWidth / (parseFloat(document.documentElement.style.zoom) || 1) < 980 ? 40 : 360))}</div></section>`;
-  if (L) {
-    const T = D.targets, K = [];
-    const o = L.orders, sO = stOf(o.v, o.avg7, o.t);
-    K.push({ nm: "الطلبات المباشرة", v: f0(o.v), u: "طلب", s: sO, bul: bullet(o.v, o.t, false, sO), tr: trendChart(TR.map(t => t.orders), dates, o.t, SCOL[sO], v => f0(v) + " طلب"),
-      line: `الهدف ${N(o.t)} · متوسط 7 أيام ${N(f1(o.avg7))}`, act: sO === "bad" ? "يُفحص: أي قناة وأي أيام نزلت" : "", own: "التسويق" });
-    const a = L.avg, sA = stOf(a.v, a.avg7, a.t);
-    K.push({ nm: "متوسط الطلب", v: f1(a.v), u: "ريال", s: sA, bul: bullet(a.v, a.t, false, sA), tr: trendChart(TR.map(t => t.avg), dates, a.t, SCOL[sA], v => f1(v) + " ريال"),
-      line: `الهدف ${N(a.t)} · متوسط 7 أيام ${N(f1(a.avg7))}`, act: sA === "bad" ? "يُفحص: أي التشكيلات الكبيرة نزلت" : "", own: "التشغيل" });
-    const lt = L.late, sL = stOf(lt.v, lt.avg7, lt.t, true);
-    K.push({ nm: "نسبة التأخير", v: pc(lt.v), u: `${lt.n} من ${lt.of}`, s: sL, bul: bullet(lt.v, lt.t, true, sL), tr: trendChart(TR.map(t => t.late), dates, lt.t, SCOL[sL], v => pc(v)),
-      line: `الهدف ${N(pc(lt.t))} أو أقل · مندوب ${N(lt.out)} · تحضير ${N(lt.prep)}`, act: sL === "bad" ? "يُفحص: أين انتظر الطلب قبل إضافة عامل" : "", own: "التشغيل" });
-    const r = L.reply, sR0 = r ? stOf(r.v, null, r.t, true) : "none", sR = sR0 === "bad" ? "warn" : sR0;
-    K.push({ nm: "أول رد في الواتساب", v: r ? f1(r.v) : "—", u: "دقيقة", s: sR, bul: r ? bullet(r.v, r.t, true, sR) : "", tr: trendChart(TR.map(t => t.reply), dates, r ? r.t : TARGETS_REPLY, SCOL[sR === "none" ? "info" : sR], v => f1(v) + " دقيقة"),
-      line: r ? `الهدف ${N(r.t)} أو أقل · الوسيط${r.noReply ? ` · ${N(r.noReply)} بلا رد` : ""}` : "سطر هذا اليوم غير موجود في الشيت", act: sR !== "ok" && r ? "يُفحص: ساعات التأخر ومن كان مسؤولًا" : "", own: "مسؤول الواتساب" });
-    const card = (k, cls) => `<section class="card kp${cls || ""}"><div class="h"><span class="nm">${k.nm}</span>${k.s === "info" ? "" : chip(k.s)}</div>
-      <div class="v">${k.v}${k.u ? `<small>${k.u}</small>` : ""}</div>${k.bul || ""}${k.tr}
-      <p class="sm-t">${k.line}</p>${k.act ? `<p class="sm-t"><b>${k.act}</b></p>` : ""}<p class="sm-t">المالك: ${k.own}</p></section>`;
-    h += K.map(k => card(k)).join("");
-    const F = [
-      { nm: "تحويل الواتساب", v: L.conv ? pc(L.conv.v) : "—", u: L.conv ? `${L.conv.ordered} من ${L.conv.convs}` : "", s: "info", tr: trendChart(TR.map(t => t.conv), dates, null, SCOL.info, v => pc(v)), line: "قبل تغيير أي سعر: أسباب «ضاعت_مبيعة»", own: "التسويق والتشغيل" },
-      { nm: "قيمة الملغي", v: f0(L.cancelled.value), u: "ريال", s: "info", tr: trendChart(TR.map(t => t.cancelled), dates, null, SCOL.info, v => f0(v) + " ريال"), line: `${N(f0(L.cancelled.n))} طلب · بسعر البيع`, own: "التشغيل" },
-      { nm: "تكلفة الهدر", v: f1(L.waste), u: "ريال", s: "info", tr: trendChart(TR.map(t => t.waste), dates, null, SCOL.info, v => f1(v) + " ريال"), line: "بالتكلفة، منفصلة عن الملغي", own: "التشغيل" },
-      { nm: "المتكررون بين المعروفين", v: pc(L.repeat.share), u: `${L.repeat.repeat} من ${L.repeat.known}`, s: "info", tr: trendChart(TR.map(t => t.repeat), dates, null, SCOL.info, v => pc(v)), line: "عملاء بدون رقم خارج الحساب", own: "التسويق" },
-    ];
-    h += F.map(k => card(k, " sm")).join("");
-    const notes = [];
-    if (L.waMissing.length) notes.push(`سطر «محادثات_واتساب» غير موجود لـ: ${L.waMissing.map(dname).join("، ")}.`);
-    for (const l of S.lumps) notes.push(`${l.platform} من ${dshort(l.from)} إلى ${dshort(l.to)} مكتوب مجمّعًا (${f0(l.sales)} ريال): داخل المتوسط، وما يظهر في أعمدة الأيام.`);
-    notes.push("المبالغ شاملة الضريبة. هل هدف 3,000 شامل الضريبة؟ يحتاج تأكيدًا.");
-    notes.push("التطبيقات بسعر المنيو قبل خصومات المطعم والعمولة والرسوم.");
-    notes.push("أيام التطبيق قبل آخر يوم مكتوب وليس لها سطر تُحسب صفرًا.");
-    notes.push(`الكروت لآخر يوم مقفل (${dname(L.d)})، والخطوط آخر 14 يوم، والخط الرفيع هو الهدف. يوم تحت الهدف ومتوسط 7 أيام فوقه = لا قرار.`);
-    h += `<details><summary>ملاحظات القراءة (${notes.length})</summary>${notes.map(n => `<p>• ${n}</p>`).join("")}</details>`;
-  }
+  const b = D.branch, F = D.focus, S = D.series;
+  const st = b.missing.length ? ["bad", "البيانات ناقصة"] : b.avg == null ? ["none", "ما فيه أيام مكتملة"] : b.avg >= b.target ? ["ok", "على الهدف"] : ["warn", "تحت الهدف"];
+  const pct = b.avg ? Math.min(100, b.avg / b.target / 1.2 * 100) : 0;
+  const mon = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"][Number(b.month.slice(5)) - 1];
+  let h = `<section class="card fhero" aria-label="هدف الفرع"><div class="fh-txt">
+    <div class="fh-k">متوسط مبيعات الفرع اليومية · ${mon}</div>
+    <div class="fh-v">${b.avg == null ? "—" : f0(b.avg)}<small>ريال</small></div>
+    <div class="gauge" aria-hidden="true"><i style="width:${pct}%;background:${SCOL[st[0] === "bad" ? "warn" : st[0]]}"></i><span class="tk" style="inset-inline-start:${100 / 1.2}%"></span></div>
+    <div class="fh-line">${chip(st[0] === "none" ? "none" : st[0]).replace(LABEL[st[0]], st[1])}<span>${b.avg == null ? "" : b.gap > 0 ? `ينقصنا <b>${N(f0(b.gap))}</b> ريال يوميًا عن ${N(f0(b.target))}` : `فوق الهدف بـ <b>${N(f0(-b.gap))}</b> ريال يوميًا`}</span></div>
+    ${b.pace7 != null ? `<div class="fh-pace ${b.pace7 >= b.target ? "ok" : "warn"}">آخر 7 أيام: <b>${N(f0(b.pace7))}</b> ريال يوميًا${b.pace7 >= b.target ? "، فوق الهدف" : "، تحت الهدف"}</div>` : ""}
+    <div class="fh-sub">${b.completeTo ? `محسوب من ${N(b.completeDays)} يوم مكتمل (لين ${dshort(b.completeTo)})` : ""}</div></div>
+    <div class="chart">${monthChart(b, S, Math.max(300, el.clientWidth - (innerWidth / (parseFloat(document.documentElement.style.zoom) || 1) < 980 ? 40 : 420)), true)}</div></section>`;
+  h += `<section class="card fdec" aria-labelledby="fdH"><h2 id="fdH">يحتاج قرارك اليوم</h2>`
+    + (F.cards.length ? F.cards.map((c, i) => `<article class="dc ${c.level}"><div class="dc-h"><span class="dc-n">${i + 1}</span><h3>${esc(c.title)}</h3></div>
+      <p class="dc-why">${esc(c.why)}</p><p class="dc-act"><b>القرار:</b> ${esc(c.act)}</p><p class="dc-own">المسؤول: ${esc(c.owner)}</p></article>`).join("")
+      + (F.more ? `<p class="hint">وفيه ${N(F.more)} ${F.more === 1 ? "أمر ثاني أقل أهمية" : "أمور أقل أهمية"} تحت في التفاصيل.</p>` : "")
+      : `<div class="dc-none">${chip("ok")}<span>ما فيه شي يحتاج قرارك اليوم.</span></div>`) + `</section>`;
+  const NAME = { orders: "الطلبات المباشرة", avg: "متوسط الطلب", late: "التأخير", reply: "أول رد في الواتساب" };
+  const show = (k, v) => v == null ? "—" : k === "late" ? pc(v) : k === "orders" ? f1(v) : f1(v);
+  const tgt = (k, t) => k === "late" ? `الهدف ${pc(t)} أو أقل` : k === "reply" ? `الهدف ${t} أو أقل` : `الهدف ${t}`;
+  h += `<section class="ftiles" aria-label="آخر 7 أيام">${F.tiles.map(t => `<div class="card ft"><div class="ft-h"><span>${NAME[t.key]}</span><i class="dot ${t.ok == null ? "none" : t.ok ? "ok" : "bad"}" aria-label="${t.ok == null ? "غير متاح" : t.ok ? "على الهدف" : "خارج الهدف"}"></i></div>
+    <div class="ft-v">${show(t.key, t.v)}<small>${t.key === "late" ? "" : t.unit}</small></div>
+    <div class="ft-s">${tgt(t.key, t.t)}</div>
+    ${t.trend != null ? `<div class="ft-t ${t.better ? "up" : "down"}">${t.trend >= 0 ? "▲" : "▼"} ${N(Math.abs(Math.round(t.trend * 100)) + "٪")} عن الأسبوع اللي قبله</div>` : ""}</div>`).join("")}
+    <p class="hint ft-note">متوسط آخر 7 أيام مقفلة (لين ${dshort(D.w.to)}). يوم واحد ما يكفي لقرار.</p></section>`;
   el.innerHTML = h + `<div class="tip" id="decTip" hidden></div>`;
 }
 const TARGETS_REPLY = 5;

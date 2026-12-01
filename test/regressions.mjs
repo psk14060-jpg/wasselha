@@ -476,3 +476,14 @@ t("2026-12-01 #16 «38يال» يُقرأ سعر، وسطر بدون سعر في
   const sh = fs.readFileSync(new URL("../sheets.mjs", import.meta.url), "utf8");
   assert.ok(sh.includes("open.length === 1 && o.total != null"));
 });
+t("2026-12-01 الشاشة المركزة: 3 قرارات بالأكثر، الأخطر أول، وبدون قرار لما كل شي على الهدف", () => {
+  const branch = { missing: [{ platform: "هنقرستيشن", from: "2026-11-16" }], completeTo: "2026-11-14", gap: 145, avg: 2855, pace7: null };
+  const w = { cur: { orders: 30, avg: 45, late: 0.2, lateOut: 8, latePrep: 2, lateN: 10, all: 50, reply: 7 }, prev: { orders: 40, avg: 50, late: 0.1, reply: 1 } };
+  const f = dec.decide({ branch, w, drawer: { count: 900, expected: 1000, diff: -100, cash: 0, purchases: 0, withdrawals: 0 }, drawerStarted: true });
+  assert.equal(f.cards.length, 3); assert.ok(f.more > 0);
+  assert.equal(f.cards[0].level, "bad");
+  assert.ok(f.cards.some(c => /ما نعرف هل الفرع/.test(c.title)));
+  const ok = dec.decide({ branch: { missing: [], gap: -50, avg: 3050 }, w: { cur: { orders: 45, avg: 55, late: 0.05, lateOut: 1, latePrep: 1, lateN: 2, all: 40, reply: 1 }, prev: {} }, drawer: null, drawerStarted: false });
+  assert.equal(ok.cards.length, 0);
+  assert.equal(ok.tiles.length, 4);
+});

@@ -11,7 +11,8 @@ import crypto from "node:crypto";
 import { execRow, HEADERS } from "./execsummary.mjs";
 import { keyOf } from "./blacklist.mjs";
 import { read } from "./sheets.mjs";
-import { parseApps, parseWa, branchMonth, lastDay, series, TARGETS } from "./decisions.mjs";
+import { drawerOf, START as DRAWER_START } from "./drawer.mjs";
+import { parseApps, parseWa, branchMonth, lastDay, series, week7, decide, TARGETS } from "./decisions.mjs";
 
 const APPS = ["chefz", "hunger", "keeta", "ninja"];
 const DIRECT = ["shop", "call", "wa", "web"];
@@ -139,7 +140,10 @@ export async function adminData(pool, now = Date.now()) {
   let decision = null;
   if (appsAll) {
     const branch = branchMonth(days, appsAll, today), waM = wa || new Map();
-    decision = { branch, last: lastDay(days, appsAll, waM, today), series: series(days, appsAll, waM, today, branch.completeTo), waRead: !!wa, targets: TARGETS };
+    const yest = addDays(today, -1), w = week7(days, waM, today);
+    const drawer = yest >= DRAWER_START.day ? await drawerOf(pool, yest).catch(() => null) : null;
+    decision = { branch, last: lastDay(days, appsAll, waM, today), series: series(days, appsAll, waM, today, branch.completeTo), waRead: !!wa, targets: TARGETS,
+      w, focus: decide({ branch, w, drawer, drawerStarted: yest >= DRAWER_START.day }) };
   }
   const weeks = [];
   for (let ws = weekStart(FIRST_DAY); ws <= today; ws = addDays(ws, 7)) {
