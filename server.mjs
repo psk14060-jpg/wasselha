@@ -9,7 +9,9 @@ import { codeOk, codeSet, tvData, adminData } from "./dash.mjs";
 import { migratePurchases, googleCaller, pendingPurchases, markSaved } from "./purchases.mjs";
 import { normItemLines, linesSum, unpricedLines } from "./itemlines.mjs";
 import { fixTotal, fixOpenTotals } from "./totals.mjs";
-import { migrateSupplies, suppliesState, addSupplier, saveInvoice, payCash, payOther, approveInvoice, deleteDraft, addPhoto, queueSync, invDate, syncSuppliesDay } from "./supplies.mjs";
+import { migrateDrawer, drawerState, withdraw, countDrawer } from "./drawer.mjs";
+import { syncExec } from "./execsummary.mjs";
+import { migrateSupplies, suppliesState, addSupplier, saveInvoice, payCash, payOther, approveInvoice, deleteDraft, addPhoto, queueSync, invDate, syncSuppliesDay, import1201 } from "./supplies.mjs";
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -92,7 +94,10 @@ async function migrate() {
   `);
   await migrateWa(pool);
   await migratePurchases(pool);
+  await pool.query("CREATE TABLE IF NOT EXISTS board_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL)"); // supplies and drawer read it (a fresh database failed here)
   await migrateSupplies(pool);
+  await migrateDrawer(pool);
+  await import1201(pool).catch(e => console.log("import1201: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
@@ -430,6 +435,13 @@ const boardHtml = () => fs.readFileSync(path.join(__dirname, "public", "board.ht
 const screens = new Map();
 const loginHtml = () => fs.readFileSync(path.join(__dirname, "public", "login.html"));
 let previewCache = null;
+// a drawer change rewrites that day's «الملخص_التنفيذي» row 10 s later (several taps → one write)
+const execTimers = new Map();
+function queueExec(day) {
+  if (!day || !process.env.GOOGLE_SA_JSON) return;
+  clearTimeout(execTimers.get(day));
+  execTimers.set(day, setTimeout(() => { execTimers.delete(day); syncExec(pool, day).catch(e => console.log("exec: " + e.message)); }, 10000));
+}
 const pageHeaders = {
   "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
   "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin", "X-Content-Type-Options": "nosniff",
@@ -584,6 +596,18 @@ const server = http.createServer(async (req, res) => {
         console.log(`kiosk: #${o.num} ${pr.total}`);
         return send(res, 201, { order: o });
       }
+      // «الدرج» (Hassan 2026-12-01): withdrawals and the night count; the day's row in «الملخص_التنفيذي» is rewritten a little later
+      if (p.startsWith("/api/board/drawer")) {
+        if (p === "/api/board/drawer" && req.method === "GET") return send(res, 200, await drawerState(pool));
+        if (req.method !== "POST") return send(res, 405, { error: "method" });
+        const b = await readBody(req, 16 * 1024);
+        const r = p === "/api/board/drawer/withdraw" ? await withdraw(pool, b) : p === "/api/board/drawer/count" ? await countDrawer(pool, b) : null;
+        if (!r) return send(res, 404, { error: "not_found" });
+        if (r.error) return send(res, 400, r);
+        console.log(`drawer: ${p.split("/").pop()}${r.added === false ? " (already)" : ""}`); // amounts stay out of the log
+        queueExec(r.day);
+        return send(res, 200, { ok: true, state: await drawerState(pool) });
+      }
       if (p.startsWith("/api/board/supplies")) {
         if (p === "/api/board/supplies" && req.method === "GET") return send(res, 200, await suppliesState(pool));
         if (req.method !== "POST") return send(res, 405, { error: "method" });
@@ -601,6 +625,7 @@ const server = http.createServer(async (req, res) => {
         if (r.error) return send(res, 400, r);
         const inv = r.invoice;
         if (inv && inv.status === "done") queueSync(pool, inv.date);
+        if (p.endsWith("/cash") && r.added) queueExec(new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10));
         console.log(`supplies: ${p.split("/").pop()} ${inv ? "P" + inv.id : ""}${r.added === false || r.changed === false ? " (already)" : ""}`);
         return send(res, 200, r);
       }
@@ -843,6 +868,26 @@ const server = http.createServer(async (req, res) => {
 
 migrate().then(() => {
   server.listen(PORT, () => console.log(`minigeesh-orders listening on ${PORT}`));
+  // ONE-OFF 2026-12-01 (remove next commit): facts for the website agent's reconciliation asks; no names or phones
+  setTimeout(async () => {
+    try {
+      const pick = [["2026-11-30", [34, 6, 9]], ["2026-11-28", [20]], ["2026-11-24", [32]], ["2026-11-26", [16]], ["2026-11-27", [17]]];
+      const t = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16) : "-";
+      for (const [d, nums] of pick) for (const n of nums) {
+        const o = (await pool.query("SELECT id, source, type, status, total, delivery_fee, due, travel_min, pay, items, note, created, updated FROM orders WHERE op_day=$1 AND num=$2", [d, n])).rows[0];
+        if (!o) { console.log(`recon1201: ${d} #${n} not found`); continue; }
+        const ev = (await pool.query("SELECT kind, from_status, to_status, at, items FROM order_events WHERE order_id=$1 ORDER BY at", [o.id])).rows;
+        console.log(`recon1201: ${d} #${n} ${o.source}/${o.type}/${o.status} total=${o.total} fee=${o.delivery_fee} pay=${o.pay || "-"} due=${t(o.due)} travel=${o.travel_min} created=${t(o.created)} updated=${t(o.updated)} items=${String(o.items || "").replace(/\n/g, " | ")} note=${String(o.note || "").replace(/\n/g, " ").replace(/\d{6,}/g, "…").slice(0, 160)}`);
+        console.log(`recon1201: ${d} #${n} events ${ev.map(e => `${e.kind}:${e.to_status || ""}@${t(e.at)}${e.kind !== "status" && e.items ? "(" + String(e.items).replace(/\n/g, " | ").slice(0, 140) + ")" : ""}`).join(" ")}`);
+      }
+      const p25 = (await pool.query("SELECT i.id, i.created, i.entered_by FROM pinvoices i WHERE i.inv_no='74273'")).rows[0];
+      if (p25) {
+        const c = (await pool.query("SELECT amount, at, by_name, op_day FROM cash_moves WHERE inv_id=$1", [p25.id])).rows;
+        const q = (await pool.query("SELECT method, amount, at, by_name, key FROM pinv_payments WHERE inv_id=$1", [p25.id])).rows;
+        console.log(`recon1201: P${p25.id} created=${t(p25.created)} by=${p25.entered_by} cash=${JSON.stringify(c.map(x => [x.amount, t(x.at), x.by_name]))} other=${JSON.stringify(q.map(x => [x.method, x.amount, t(x.at), x.by_name, String(x.key).slice(0, 8)]))}`);
+      }
+    } catch (e) { console.log("recon1201: " + e.message); }
+  }, 20000);
   startTasteJob(pool);
   startSheetJob(pool); // shared Google Sheet between the agents
   startKitchenModel(pool); // measured prep times → «أقرب وقت»

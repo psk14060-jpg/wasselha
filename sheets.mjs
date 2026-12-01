@@ -253,7 +253,8 @@ export async function syncDay(pool, day, log = console.log) {
 // ---------- no purchase invoice for 3 days (المدير التنفيذي 2026-11-17) ----------
 // The board does not read invoices, so it cannot tell a category; it can tell that nothing came in. One note per gap.
 export async function purchaseGap(pool, log = console.log, now = Date.now()) {
-  const r = (await pool.query("SELECT max(at) AS last FROM purchases").catch(() => ({ rows: [{}] }))).rows[0];
+  // 2026-11-30: the alert fired while invoices of 27 and 29 Nov were on the board's purchases page (P25, P26, P28): count both paths
+  const r = (await pool.query("SELECT GREATEST((SELECT max(at) FROM purchases), (SELECT max(created) FROM pinvoices)) AS last").catch(() => ({ rows: [{}] }))).rows[0];
   const last = r && r.last ? Number(r.last) : null;
   if (!last) return null;
   const days = Math.floor((now - last) / 864e5);

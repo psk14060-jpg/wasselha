@@ -24,7 +24,7 @@ main{max-width:1100px;margin:0 auto;padding:16px;display:flex;flex-direction:col
 .suplist{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .homegrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .newwrap{display:flex;flex-direction:column;gap:12px}
-@media (min-width:760px){.suplist{grid-template-columns:repeat(2,minmax(0,1fr))}.homegrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (min-width:760px){.suplist{grid-template-columns:repeat(2,minmax(0,1fr))}.homegrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .newwrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}.newwrap .formcol{position:sticky;top:80px}}
 @media (min-width:1180px){.suplist{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .card{background:var(--card);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
@@ -80,6 +80,10 @@ const r2=x=>Math.round(x*100)/100;
 const fmt=x=>Number(r2(x||0)).toLocaleString("en-US",{maximumFractionDigits:2});
 const vatOf=(t,reg)=>reg?r2(nOf(t)*15/115):0;
 const PAYN={card:"شبكة",transfer:"تحويل",bank:"بنك"};
+let DR=null,wdKey=null;
+async function loadDrawer(){const r=await fetch("/api/board/drawer");if(r.status===401){location.href="/login?next=supplies";throw new Error("auth");}DR=await r.json();}
+async function drawerPost(path,body){const r=await fetch("/api/board/drawer/"+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));if(r.status===401){location.href="/login?next=supplies";throw new Error("auth");}if(!r.ok)throw new Error(j.error||"ما انحفظ");DR=j.state;return j;}
 let ST={suppliers:[],invoices:[],day:""},V="home",C=null,BUSY=false,payKey=null;
 function me(){try{return localStorage.getItem("mg_buyer")||"";}catch(e){return "";}}
 function setMe(v){try{localStorage.setItem("mg_buyer",v);}catch(e){}}
@@ -98,7 +102,7 @@ function go(v){V=v;toast("");render();window.scrollTo(0,0);}
 async function act(fn){if(BUSY)return;BUSY=true;try{await fn();}catch(e){if(e.message!=="auth")toast(e.message);}finally{BUSY=false;}}
 
 function render(){
-  const T={home:"المشتريات",new:"شراء جديد",lines:"أصناف الفاتورة",pay:"الدفع والاعتماد",drafts:"استكمال فاتورة",today:"فواتير اليوم",addsup:"مورد جديد"};
+  const T={drawer:"الدرج",home:"المشتريات",new:"شراء جديد",lines:"أصناف الفاتورة",pay:"الدفع والاعتماد",drafts:"استكمال فاتورة",today:"فواتير اليوم",addsup:"مورد جديد"};
   $("title").textContent=T[V];$("homeBtn").hidden=V==="home";
   const h=VIEWS[V]();$("main").innerHTML=(V==="home"||V==="new")?h:`<div class="narrow">${h}</div>`;}
 const VIEWS={
@@ -106,7 +110,8 @@ home(){const d=ST.invoices.filter(i=>i.status==="draft").length;
   return `<div class="narrow" style="max-width:1100px"><div class="card"><label>اسمك (يظهر مع كل فاتورة تدخلها)<input id="meIn" value="${esc(me())}" placeholder="مثال: سليمان" autocomplete="off"></label></div>
   <div class="homegrid"><button class="big primary" data-go="new">شراء جديد<small>اختر المورد وسجّل الفاتورة</small></button>
   <button class="big plain" data-go="drafts">استكمال فاتورة<small>${d?d+" مسودة تنتظر":"ما فيه مسودات"}</small></button>
-  <button class="big plain" data-go="today">فواتير اليوم<small>المدفوع، الآجل، والنواقص</small></button></div>
+  <button class="big plain" data-go="today">فواتير اليوم<small>المدفوع، الآجل، والنواقص</small></button>
+  <button class="big plain" data-go="drawer">الدرج<small>سحب من الدرج، وعدّه عند الإقفال</small></button></div>
   <p class="muted">الصورة اختيارية، والأصناف اختيارية. المهم: المورد، رقم الفاتورة، الإجمالي، وكيف انصرف المبلغ.</p></div>`;},
 new(){const s=C&&sup(C.supplierId);
   return `<div class="newwrap"><div><div class="muted" style="margin-bottom:8px">1. اختر المورد</div><div class="suplist">${ST.suppliers.map(p=>`<button class="sup ${C&&C.supplierId===p.id?"on":""}" data-sup="${p.id}">${esc(p.name)}<small>${!p.vatRegistered?"بدون ضريبة":!p.vat?"الرقم الضريبي ناقص":p.items.length?p.items.length+" صنف معتاد":"&nbsp;"}</small></button>`).join("")}</div>
@@ -149,6 +154,24 @@ pay(){const s=sup(C.supplierId),tot=nOf(C.total),done=C.status==="done",cashDone
   ${done?`<div class="match ok">الفاتورة معتمدة${C.shortages&&C.shortages.length?" · ناقص للمتابعة: "+esc(C.shortages.join("، ")):""}</div>`:
     `<div class="row2"><button class="btn" data-act="draft">حفظ مسودة</button><button class="btn solid" data-act="approve">اعتماد الفاتورة</button></div>`}
   ${!done&&C.id&&!C.cash&&!C.other?`<button class="btn link" data-act="deldraft">حذف المسودة</button>`:""}`;},
+drawer(){const D=DR;if(!D)return `<div class="card muted">جاري التحميل…</div>`;
+  if(!D.started)return `<div class="card muted">الدرج يبدأ من ${esc(D.day)}.</div>`;
+  const tot=r2(D.withdrawals.reduce((s,w)=>s+w.amount,0));
+  return `<div class="card"><b>سحب من الدرج</b><p class="muted">سجّله وقت السحب نفسه.</p>
+    <div class="row2"><label>المبلغ<input id="wdAmt" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+    <label>السبب<select id="wdWhy">${D.reasons.map(r=>`<option>${esc(r)}</option>`).join("")}</select></label></div>
+    <label>تفاصيل (لازمة مع «أخرى»)<input id="wdNote" autocomplete="off" placeholder="مثال: سلفة لفلان"></label>
+    <button class="btn orange" data-act="withdraw">سجّل السحب</button></div>
+  <div class="card"><div class="kv"><b>سحوبات اليوم</b><span class="num">${fmt(tot)}</span></div>
+    ${D.withdrawals.length?D.withdrawals.map(w=>`<div class="kv"><span>${esc(w.reason)}${w.note&&w.note!==w.reason?" · "+esc(w.note):""} · ${esc(w.by)} · ${new Date(w.at).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Riyadh"})}</span><span class="num">${fmt(w.amount)}</span></div>`).join(""):`<p class="muted">ما فيه سحب اليوم.</p>`}</div>
+  <div class="card"><b>عدّ الدرج عند الإقفال</b>
+    ${D.count?`<div class="kv"><span>عدّه ${esc(D.count.by)}</span><span class="num">${fmt(D.count.amount)}</span></div>
+      <div class="kv"><span>المفروض حسب اللوحة</span><span class="num">${fmt(D.result.expected)}</span></div>
+      <div class="match ${Math.abs(D.result.diff)<1?"ok":""}">${Math.abs(D.result.diff)<1?"الدرج مطابق":D.result.diff>0?"زيادة "+fmt(D.result.diff)+" ريال":"نقص "+fmt(-D.result.diff)+" ريال"}</div>
+      <p class="muted">المفروض = بداية اليوم ${fmt(D.result.base)} + كاش الطلبات ${fmt(D.result.cash)} − مشتريات من الدرج ${fmt(D.result.purchases)} − سحوبات ${fmt(D.result.withdrawals)}</p>
+      <p class="muted">لو عديته مرة ثانية، اكتب الرقم الجديد وينحفظ مكانه.</p>`:`<p class="muted">عدّ الكاش اللي في الدرج كله بعد الإقفال، واكتب الرقم كما هو. المطابقة تطلع بعد ما تحفظ.</p>`}
+    <label>المبلغ اللي عديته<input id="cntAmt" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+    <button class="btn solid" data-act="count">${D.count?"حفظ العدّ الجديد":"حفظ العدّ"}</button></div>`;},
 drafts(){const d=ST.invoices.filter(i=>i.status==="draft");
   return d.length?d.map(i=>`<button class="big plain" data-open="${i.id}">${esc((sup(i.supplierId)||{}).name)}${i.no?" · "+esc(i.no):""}<small>${i.total!=null?"الإجمالي "+fmt(i.total)+" · ":""}${i.lines.length} صنف · من الدرج ${fmt(i.cash)} · ${esc(i.enteredBy||"")}</small></button>`).join(""):`<div class="card muted">ما فيه مسودات.</div>`;},
 today(){const l=ST.invoices.filter(i=>i.status==="done"||i.status==="draft");
@@ -169,6 +192,7 @@ document.addEventListener("change",e=>{const t=e.target;
     const j=await api("/photo",{id:C.id,b64,mime:"image/jpeg",by:me()});C=fromInv(j.invoice);await load();render();toast("انحفظت الصورة، وتنرفع لدرايف الليلة.",true);});});
 document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.id==="homeBtn"){C=null;load().then(()=>go("home")).catch(()=>go("home"));return;}
+  if(b.dataset.go==="drawer"){if(!me()&&V==="home"){toast("اكتب اسمك أول.");$("meIn")&&$("meIn").focus();return;}act(async()=>{await loadDrawer();go("drawer");});return;}
   if(b.dataset.go){if(b.dataset.go==="new")C=null;if(!me()&&b.dataset.go!=="addsup"&&V==="home"){toast("اكتب اسمك أول.");$("meIn")&&$("meIn").focus();return;}go(b.dataset.go);return;}
   if(b.dataset.sup){readForm();const id=Number(b.dataset.sup);if(C&&C.status==="draft")C.supplierId=id;else C=blank(id);render();if(innerWidth<760){const f=$("formcol");if(f)f.scrollIntoView({block:"start"});}setTimeout(()=>{const n=$("fNo");if(n&&!n.value)n.focus({preventScroll:innerWidth<760});},50);return;}
   if(b.dataset.next){readForm();if(!C.total&&b.dataset.next==="pay"){toast("اكتب إجمالي الفاتورة.");return;}payKey=null;go(b.dataset.next);return;}
@@ -179,6 +203,10 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
   if(a==="addline"){const n=$("nlName").value.trim();if(!n){toast("اكتب اسم الصنف.");return;}C.lines.push({name:n,unit:$("nlUnit").value.trim()||"حبة",factor:1,base:$("nlUnit").value.trim()||"حبة",billed:"1",received:"1",price:""});render();return;}
   act(async()=>{
     if(a==="addsup"){const j=await api("/supplier",{name:$("sName").value,vat:$("sVat").value,vatRegistered:$("sReg").checked});await load();C=blank(j.id);go("new");toast("انضاف المورد.",true);return;}
+    if(a==="withdraw"){const v=nOf($("wdAmt").value);if(!(v>0)){toast("اكتب المبلغ.");return;}if(!me()){toast("اكتب اسمك في الصفحة الرئيسية أول.");return;}
+      wdKey=wdKey||("wd"+Date.now()+Math.random().toString(36).slice(2,8));const j=await drawerPost("withdraw",{amount:v,reason:$("wdWhy").value,note:$("wdNote").value,by:me(),key:wdKey});wdKey=null;render();toast("انسجّل سحب "+fmt(v)+" ريال.",true);return;}
+    if(a==="count"){const raw=$("cntAmt").value.trim();if(raw===""){toast("اكتب المبلغ اللي عديته.");return;}if(!me()){toast("اكتب اسمك في الصفحة الرئيسية أول.");return;}
+      await drawerPost("count",{amount:nOf(raw),by:me()});render();toast("انحفظ العدّ.",true);return;}
     if(a==="draft"){readForm();await saveC();await load();C=null;go("home");toast("انحفظت المسودة. تلقاها في «استكمال فاتورة».",true);return;}
     if(a==="cash"){const v=nOf($("cashIn").value);if(!(v>0)){toast("اكتب المبلغ اللي انصرف من الدرج.");return;}if(!C.id)await saveC();
       const j=await api("/cash",{id:C.id,amount:v,by:me()});C=fromInv(j.invoice);await load();render();toast(j.added?"انسجّل صرف "+fmt(v)+" ريال من الدرج.":"الصرف مسجّل من قبل، ما انخصم مرة ثانية.",true);return;}
@@ -191,7 +219,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
 // photo → jpeg, longest side 1800 px (keeps the text readable, small enough for the phone network)
 function shrink(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,1800/Math.max(img.width,img.height)),c=document.createElement("canvas");
   c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",0.85).split(",")[1]);};img.onerror=()=>rej(new Error("الصورة ما انقرت"));img.src=u;});}
-load().then(render).catch(e=>{if(e.message!=="auth")toast("تعذّر التحميل: "+e.message);render();});
+load().then(async()=>{if(location.hash==="#drawer"&&me()){await loadDrawer();V="drawer";}render();}).catch(e=>{if(e.message!=="auth")toast("تعذّر التحميل: "+e.message);render();});
 </script>
 </body>
 </html>

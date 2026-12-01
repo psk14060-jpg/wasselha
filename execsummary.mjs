@@ -5,6 +5,7 @@
 import { api, append, read, resetSheetIds, deleteDate } from "./sheets.mjs";
 import { keyOf } from "./blacklist.mjs";
 import { feeOf } from "./weeksales.mjs";
+import { drawerCols } from "./drawer.mjs";
 
 export const TAB = "الملخص_التنفيذي";
 export const MGMT_TAB = "أرقام_الإدارة";
@@ -16,7 +17,9 @@ export const HEADERS = ["التاريخ", "اليوم", "عدد الطلبات",
   "متوسط التحضير (دقيقة)", "طلبات متأخرة", "عملاء جدد", "عملاء متكررون", "طلبات مسعّرة", "طلبات التطبيقات", "أُعدّ في",
   // after «أُعدّ في» (المدير التنفيذي 2026-11-17: new columns at the end): money collected per payment method, delivery fee included
   "كاش (المحصّل)", "شبكة (المحصّل)", "تحويل (المحصّل)", "دفع غير محدد (المحصّل)",
-  "طلبات مباشرة بدون رقم جوال"];
+  "طلبات مباشرة بدون رقم جوال",
+  // the drawer (Hassan 2026-12-01): withdrawals, expected = yesterday's count + cash − purchases from the drawer − withdrawals, the night count, count − expected
+  "سحب من الدرج", "الدرج المحسوب", "عدّ الدرج", "الفرق"];
 const LIVE = ["new", "prep", "ready", "out", "done"];
 const r2 = x => Math.round(x * 100) / 100;
 
@@ -69,7 +72,7 @@ async function ensureTabs() {
   const add = [TAB, MGMT_TAB].filter(t => !tabs.includes(t));
   if (add.length) { await api("POST", ":batchUpdate", { requests: add.map(title => ({ addSheet: { properties: { title, rightToLeft: true } } })) }); resetSheetIds(); }
   const put = async (tab, rows) => api("PUT", `/values/${encodeURIComponent(`'${tab}'!A1`)}?valueInputOption=RAW`, { values: rows });
-  const h = await read(TAB, "A1:AH1");
+  const h = await read(TAB, "A1:AZ1");
   if (JSON.stringify((h[0] || [])) !== JSON.stringify(HEADERS)) await put(TAB, [HEADERS]); // columns added later rewrite the header
   const m = await read(MGMT_TAB, "A1:A1");
   // filled by Hassan once a month; the board never writes below the header and the example row
@@ -88,7 +91,7 @@ export async function syncExec(pool, day, log = console.log) {
   const before = await q("SELECT DISTINCT wa_from, phone FROM orders WHERE op_day < $1 AND status IN ('new','prep','ready','out','done')", [day]);
   const seenBefore = new Set(before.map(o => keyOf(o.wa_from, o.phone)).filter(Boolean));
   const row = execRow(day, { orders, returns, waste, events, seenBefore });
-  row.push(new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC", ...payCols(orders), noPhone(orders));
+  row.push(new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC", ...payCols(orders), noPhone(orders), ...(await drawerCols(pool, day)));
   await ensureTabs();
   await deleteDate(TAB, day);
   await append(TAB, [row]);

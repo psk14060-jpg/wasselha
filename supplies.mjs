@@ -140,6 +140,9 @@ export async function payCash(pool, id, amount, by, now = Date.now()) {
   if (!i) return { error: "الفاتورة غير موجودة" };
   const a = r2(nOf(amount));
   if (!(a > 0)) return { error: "اكتب المبلغ" };
+  // 2026-12-01: P25 (أجاويد 74273) got 311.94 from the drawer AND 311.94 by card: the drawer must never pay more than is still due
+  const inv = await one(pool, id);
+  if (inv.total != null && inv.cash === 0 && a > (inv.due || 0) + 0.009) return { error: `الباقي للمورد ${inv.due} بس` };
   const sup = (await pool.query("SELECT name FROM suppliers WHERE id=$1", [i.supplier_id])).rows[0];
   const r = await pool.query(`INSERT INTO cash_moves (key, op_day, type, label, amount, at, by_name, doc, inv_id) VALUES ($1,$2,'purchase',$3,$4,$5,$6,$7,$8)
     ON CONFLICT (key) DO NOTHING RETURNING id`, [`pinv-${i.id}-cash`, opDayOf(now), "مشتريات: " + sup.name, -a, now, clip(by, 30) || null, "فاتورة " + (i.inv_no || "(بدون رقم)"), i.id]);
@@ -231,3 +234,36 @@ export function queueSync(pool, date, log = console.log) {
   pendingDays.set(date, setTimeout(() => { pendingDays.delete(date); syncSuppliesDay(pool, date, log).catch(e => log("supplies-sheet: " + e.message)); }, 8000));
 }
 export async function invDate(pool, id) { const i = await getInv(pool, id); return i ? (i.inv_date instanceof Date ? i.inv_date.toISOString().slice(0, 10) : String(i.inv_date).slice(0, 10)) : null; }
+
+// 2026-12-01 (pricing agent's note in «ملاحظات»): 8 invoices Suleiman sent by WhatsApp on 26 Nov, before the purchases page, were never
+// on the board. Amounts as the pricing agent read them from the photos. Paid cash → from the drawer on the invoice day (before the drawer's
+// starting count, so today's drawer is not touched); أجاويد printed «غير مدفوعة» and سلة مكان («نقدية - شبكة») stay due until someone says.
+const IMPORT_1201 = [
+  ["شركة الشهراني العالمية (Bakers Way)", "124293", "2026-11-23", 75, "cash"],
+  ["شركة ثلاجة أجاويد للتجارة", "73793", "2026-11-23", 307.05, null],
+  ["أسواق نجمة غيوم", "", "2026-11-23", 4, "card"],
+  ["بقالة ماجد العتيبي", "", "2026-11-24", 8, "cash"],
+  ["ظل التوفير", "250886", "2026-11-24", 62.84, "cash"],
+  ["شركة الشهراني العالمية (Bakers Way)", "125181", "2026-11-25", 75, "cash"],
+  ["شركة ثلاجة أجاويد للتجارة", "74091", "2026-11-25", 386.40, null],
+  ["مؤسسة سلة مكان", "16017", "2026-11-25", 185, null],
+];
+export async function import1201(pool, log = console.log) {
+  if ((await pool.query("SELECT 1 FROM board_settings WHERE key='purchases_import_1201'")).rows.length) return 0;
+  let n = 0;
+  for (const [name, no, date, total, pay] of IMPORT_1201) {
+    const s = (await pool.query("INSERT INTO suppliers (name, created) VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET name=EXCLUDED.name RETURNING id", [name, Date.now()])).rows[0];
+    const at = Date.parse(date + "T12:00:00+03:00");
+    const r = await saveInvoice(pool, { supplierId: s.id, no, date, total, enteredBy: "وكيل التشغيل (صور 26 نوفمبر)" }, at);
+    if (r.error) { log(`import1201: ${name} ${no}: ${r.error}`); continue; }
+    const id = r.invoice.id;
+    if (pay === "cash") await payCash(pool, id, total, "سليمان", at);
+    if (pay === "card") await payOther(pool, id, { amount: total, method: "card", key: `imp1201-${id}`, by: "سليمان" }, at);
+    await approveInvoice(pool, id, at);
+    await queueSync(pool, date, log);
+    n++;
+  }
+  await pool.query("INSERT INTO board_settings (key, value) VALUES ('purchases_import_1201', 'true') ON CONFLICT (key) DO NOTHING");
+  log(`import1201: ${n} invoices from 26 Nov photos`);
+  return n;
+}

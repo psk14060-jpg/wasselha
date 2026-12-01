@@ -457,3 +457,16 @@ t("2026-11-30 لوحة الإدارة: هدف الفرع من الأيام ال�
   const admin = fs.readFileSync(new URL("../public/admin.html", import.meta.url), "utf8");
   assert.ok(admin.includes('id="dec"') && admin.includes("monthChart") && admin.includes("trendChart"));
 });
+const drw = await import("../drawer.mjs");
+t("2026-12-01 الدرج: المفروض = البداية + كاش الطلبات − مشتريات الدرج − السحب، والفرق = العدّ − المفروض", () => {
+  const d = drw.dayDrawer({ base: 2185, cash: 410, purchases: 75, withdrawals: 200, count: 2300 });
+  assert.equal(d.expected, 2320); assert.equal(d.diff, -20);
+  assert.equal(drw.dayDrawer({ base: 0, cash: 0, purchases: 0, withdrawals: 0, count: null }).diff, null);
+  assert.deepEqual(drw.START, { day: "2026-12-01", amount: 2185 });
+  const sup = fs.readFileSync(new URL("../supplies.mjs", import.meta.url), "utf8");
+  assert.ok(/export async function payCash[\s\S]{0,700}inv\.due/.test(sup), "the drawer never pays more than is still due (P25 أجاويد 74273 paid twice)");
+  const sh = fs.readFileSync(new URL("../sheets.mjs", import.meta.url), "utf8");
+  assert.ok(sh.includes("max(created) FROM pinvoices"), "the purchase-gap note counts invoices entered on the board");
+  const ex = fs.readFileSync(new URL("../execsummary.mjs", import.meta.url), "utf8");
+  assert.ok(ex.indexOf('"طلبات مباشرة بدون رقم جوال"') < ex.indexOf('"سحب من الدرج"'), "new columns go at the end");
+});
