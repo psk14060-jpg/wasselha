@@ -463,6 +463,7 @@ t("2026-12-01 الدرج: المفروض = البداية + كاش الطلبا�
   assert.equal(d.expected, 2320); assert.equal(d.diff, -20);
   assert.equal(drw.dayDrawer({ base: 0, cash: 0, purchases: 0, withdrawals: 0, count: null }).diff, null);
   assert.deepEqual(drw.START, { day: "2026-12-01", amount: 2185 });
+  assert.deepEqual(drw.REASONS, ["رسوم توصيل", "رسوم خدمات (تصليح وغيره)", "أخرى"], "Hassan 2026-12-02");
   const sup = fs.readFileSync(new URL("../supplies.mjs", import.meta.url), "utf8");
   assert.ok(/export async function payCash[\s\S]{0,700}inv\.due/.test(sup), "the drawer never pays more than is still due (P25 أجاويد 74273 paid twice)");
   const sh = fs.readFileSync(new URL("../sheets.mjs", import.meta.url), "utf8");

@@ -10,7 +10,8 @@ const nOf = v => { const x = parseFloat(String(v ?? "").replace(/[٠-٩]/g, d =>
 const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
 const opDayOf = ms => new Date(ms + 3 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-export const REASONS = ["سلفة", "إيداع بنك", "مصروف بدون فاتورة", "أخرى"];
+// Hassan 2026-12-02: the drawer pays the courier's delivery fees and service work like repairs ("أخرى" stays, with details)
+export const REASONS = ["رسوم توصيل", "رسوم خدمات (تصليح وغيره)", "أخرى"];
 export const START = { day: "2026-12-01", amount: 2185 };
 
 export async function migrateDrawer(pool) {

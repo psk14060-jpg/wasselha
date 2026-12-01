@@ -160,7 +160,7 @@ drawer(){const D=DR;if(!D)return `<div class="card muted">جاري التحمي�
   return `<div class="card"><b>سحب من الدرج</b><p class="muted">سجّله وقت السحب نفسه.</p>
     <div class="row2"><label>المبلغ<input id="wdAmt" inputmode="decimal" autocomplete="off" placeholder="0"></label>
     <label>السبب<select id="wdWhy">${D.reasons.map(r=>`<option>${esc(r)}</option>`).join("")}</select></label></div>
-    <label>تفاصيل (لازمة مع «أخرى»)<input id="wdNote" autocomplete="off" placeholder="مثال: سلفة لفلان"></label>
+    <label>تفاصيل (لازمة مع «أخرى»)<input id="wdNote" autocomplete="off" placeholder="مثال: تصليح الفريزر، أو رقم الطلب"></label>
     <button class="btn orange" data-act="withdraw">سجّل السحب</button></div>
   <div class="card"><div class="kv"><b>سحوبات اليوم</b><span class="num">${fmt(tot)}</span></div>
     ${D.withdrawals.length?D.withdrawals.map(w=>`<div class="kv"><span>${esc(w.reason)}${w.note&&w.note!==w.reason?" · "+esc(w.note):""} · ${esc(w.by)} · ${new Date(w.at).toLocaleTimeString("ar-SA-u-nu-latn",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Riyadh"})}</span><span class="num">${fmt(w.amount)}</span></div>`).join(""):`<p class="muted">ما فيه سحب اليوم.</p>`}</div>
