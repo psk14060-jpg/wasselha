@@ -868,15 +868,6 @@ const server = http.createServer(async (req, res) => {
 
 migrate().then(() => {
   server.listen(PORT, () => console.log(`minigeesh-orders listening on ${PORT}`));
-  // ONE-OFF 2026-12-02 (Hassan 00:17): delete the 116 withdrawal Suleiman entered on 1 Dec; it is a purchase he will enter on the purchases page.
-  // Only when exactly one row matches; remove this block in the next commit.
-  setTimeout(async () => {
-    try {
-      const m = (await pool.query("SELECT id, key, label, reason, by_name, at FROM cash_moves WHERE type='withdraw' AND amount=-116 AND op_day='2026-12-01'")).rows;
-      console.log(`wd1202: matches=${m.length} ${m.map(r => `${r.label}|${r.reason}|${r.by_name}`).join(" ; ")}`);
-      if (m.length === 1) { await pool.query("DELETE FROM cash_moves WHERE id=$1 AND type='withdraw'", [m[0].id]); console.log("wd1202: deleted"); queueExec("2026-12-01"); }
-    } catch (e) { console.log("wd1202: " + e.message); }
-  }, 15000);
   // 2026-12-01 once: «المبيعات اليومية» of 26 and 27 Nov rewritten after the unread-price fix (#16 «38يال», #17 «_20»)
   setTimeout(async () => {
     try {
