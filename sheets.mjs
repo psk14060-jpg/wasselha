@@ -196,6 +196,13 @@ export async function syncDay(pool, day, log = console.log) {
     const fee = o.total == null || APPS.includes(o.source) ? "" : feeOfOrder(rowO(o)) || "";
     const ls = lines(o.items);
     if (!ls.length) ls.push({ qty: null, text: "(بدون أصناف)", amount: o.total == null ? null : Number(o.total) - (fee || 0) });
+    // one line with no readable price (#16 of 2026-11-26 «38يال», #17 of 2026-11-27 «_20»): it takes what is left of the order total,
+    // so the lines add up to the total the shop charged (the website agent found the detail short of the channel sums)
+    const open = ls.filter(l => l.amount == null);
+    if (open.length === 1 && o.total != null && !APPS.includes(o.source)) {
+      const rest = Math.round((Number(o.total) - (fee || 0) - ls.reduce((s, l) => s + (l.amount || 0), 0)) * 100) / 100;
+      if (rest > 0) open[0].amount = rest;
+    }
     ls.forEach((l, i) => {
       const u = unifiedName(l.text, names);
       if (!u && l.qty != null) missing.add(l.text.replace(/\s*\(.*?\)\s*$/, ""));

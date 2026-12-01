@@ -2,8 +2,9 @@
 // - A line that does not start with «N ×» continues the line above (an Enter inside #35 of 2026-11-07 split its price off).
 // - A price written loosely at the end of a line («٦٩ ريال», «- 69 ر», «69ر») becomes «— 69 ريال», the one form the board,
 //   the reports and the shared sheet read. #21 of 2026-11-08: a family box added at 69 SAR did not move the total.
+//   2026-11-26 #16: «— 38يال» (ر dropped) stayed unread, so the sheet line had no amount: the usual typos count too.
 const ilLatin = s => String(s || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/٫/g, ".");
-const IL_PRICE = /\s*[—–\-:=]?\s*(\d+(?:\.\d+)?)\s*(?:ريال|ر\.?\s*س|ر|sar)\.?\s*$/i;
+const IL_PRICE = /\s*[—–\-:=]?\s*(\d+(?:\.\d+)?)\s*(?:ريال|ريا|يال|رال|ر\.?\s*س|ر|sar)\.?\s*$/i;
 
 export function normItemLines(t) {
   const lines = String(t || "").split("\n").reduce((a, l) => {

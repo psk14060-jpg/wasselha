@@ -470,3 +470,9 @@ t("2026-12-01 الدرج: المفروض = البداية + كاش الطلبا�
   const ex = fs.readFileSync(new URL("../execsummary.mjs", import.meta.url), "utf8");
   assert.ok(ex.indexOf('"طلبات مباشرة بدون رقم جوال"') < ex.indexOf('"سحب من الدرج"'), "new columns go at the end");
 });
+t("2026-12-01 #16 «38يال» يُقرأ سعر، وسطر بدون سعر في طلب ياخذ باقي الإجمالي في الشيت", async () => {
+  const il = await import("../itemlines.mjs");
+  assert.equal(il.normItemLines("1 × كباجي جبن سائل برشة سكر 20 قطع — 38يال"), "1 × كباجي جبن سائل برشة سكر 20 قطع — 38 ريال");
+  const sh = fs.readFileSync(new URL("../sheets.mjs", import.meta.url), "utf8");
+  assert.ok(sh.includes("open.length === 1 && o.total != null"));
+});

@@ -116,6 +116,8 @@ async function refresh() {
     if (zt) rules.zones = evalLiteral(zt).map(z => ({ name: String(z.name), maxKm: Number(z.maxKm), fee: Number(z.customerFee) }));
     rules.maxKm = numberAfter(djs, "MAX_KM"); rules.fallbackFactor = numberAfter(djs, "FALLBACK_FACTOR"); rules.fallbackSpeed = numberAfter(djs, "FALLBACK_SPEED_KMH");
   } catch {}
+  // 2026-12-01: tariff 114 from the website agent; the log shows a few fees so a change on the site is visible in the board's log
+  if (areas.length) console.log(`areas: ${areas.length} from the site; ${["العويمرية", "البطالية", "الخالدية", "النايفية"].map(n => { const x = areas.find(a => a.name.includes(n)); return n + "=" + (x ? x.fee : "-"); }).join(" ")}`);
   if (!areas.length) areas = current.areas;
   current = { products, areas, rules, source: "site", fetchedAt: Date.now() };
   return current;

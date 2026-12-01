@@ -29,7 +29,7 @@ import { migrateLocation, neighbourhoodOf, findPoint, applyLocation } from "./lo
 import { migrateBlacklist, listBlacklist, markNoShow, recentPings, keyOf } from "./blacklist.mjs";
 import { migrateReports, startWeeklyJob, buildWeek, weekStartOf, customers } from "./reports.mjs";
 import { migratePrefs, startTasteJob, tasteReport } from "./prefs.mjs";
-import { startSheetJob, sheetState } from "./sheets.mjs";
+import { startSheetJob, sheetState, syncDay } from "./sheets.mjs";
 import { suggestBatches, routeUrl } from "./batch.mjs";
 import { startKitchenModel, kitchenModel } from "./kitchenstats.mjs";
 import { migrateRw, addRw, listRw } from "./rw.mjs";
@@ -868,26 +868,14 @@ const server = http.createServer(async (req, res) => {
 
 migrate().then(() => {
   server.listen(PORT, () => console.log(`minigeesh-orders listening on ${PORT}`));
-  // ONE-OFF 2026-12-01 (remove next commit): facts for the website agent's reconciliation asks; no names or phones
+  // 2026-12-01 once: «المبيعات اليومية» of 26 and 27 Nov rewritten after the unread-price fix (#16 «38يال», #17 «_20»)
   setTimeout(async () => {
     try {
-      const pick = [["2026-11-30", [34, 6, 9]], ["2026-11-28", [20]], ["2026-11-24", [32]], ["2026-11-26", [16]], ["2026-11-27", [17]]];
-      const t = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16) : "-";
-      for (const [d, nums] of pick) for (const n of nums) {
-        const o = (await pool.query("SELECT id, source, type, status, total, delivery_fee, due, travel_min, pay, items, note, created, updated FROM orders WHERE op_day=$1 AND num=$2", [d, n])).rows[0];
-        if (!o) { console.log(`recon1201: ${d} #${n} not found`); continue; }
-        const ev = (await pool.query("SELECT kind, from_status, to_status, at, items FROM order_events WHERE order_id=$1 ORDER BY at", [o.id])).rows;
-        console.log(`recon1201: ${d} #${n} ${o.source}/${o.type}/${o.status} total=${o.total} fee=${o.delivery_fee} pay=${o.pay || "-"} due=${t(o.due)} travel=${o.travel_min} created=${t(o.created)} updated=${t(o.updated)} items=${String(o.items || "").replace(/\n/g, " | ")} note=${String(o.note || "").replace(/\n/g, " ").replace(/\d{6,}/g, "…").slice(0, 160)}`);
-        console.log(`recon1201: ${d} #${n} events ${ev.map(e => `${e.kind}:${e.to_status || ""}@${t(e.at)}${e.kind !== "status" && e.items ? "(" + String(e.items).replace(/\n/g, " | ").slice(0, 140) + ")" : ""}`).join(" ")}`);
-      }
-      const p25 = (await pool.query("SELECT i.id, i.created, i.entered_by FROM pinvoices i WHERE i.inv_no='74273'")).rows[0];
-      if (p25) {
-        const c = (await pool.query("SELECT amount, at, by_name, op_day FROM cash_moves WHERE inv_id=$1", [p25.id])).rows;
-        const q = (await pool.query("SELECT method, amount, at, by_name, key FROM pinv_payments WHERE inv_id=$1", [p25.id])).rows;
-        console.log(`recon1201: P${p25.id} created=${t(p25.created)} by=${p25.entered_by} cash=${JSON.stringify(c.map(x => [x.amount, t(x.at), x.by_name]))} other=${JSON.stringify(q.map(x => [x.method, x.amount, t(x.at), x.by_name, String(x.key).slice(0, 8)]))}`);
-      }
-    } catch (e) { console.log("recon1201: " + e.message); }
-  }, 20000);
+      if (!process.env.GOOGLE_SA_JSON || (await pool.query("SELECT 1 FROM board_settings WHERE key='resync_1201'")).rows.length) return;
+      for (const d of ["2026-11-26", "2026-11-27"]) { await syncDay(pool, d); await new Promise(r => setTimeout(r, 5000)); }
+      await pool.query("INSERT INTO board_settings (key, value) VALUES ('resync_1201', 'true') ON CONFLICT (key) DO NOTHING");
+    } catch (e) { console.log("resync1201: " + e.message); }
+  }, 30000);
   startTasteJob(pool);
   startSheetJob(pool); // shared Google Sheet between the agents
   startKitchenModel(pool); // measured prep times → «أقرب وقت»
