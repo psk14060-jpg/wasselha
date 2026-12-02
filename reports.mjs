@@ -41,7 +41,7 @@ function itemLines(items, products) {
   return out;
 }
 
-async function weekFigures(pool, from, to, products) {
+export async function weekFigures(pool, from, to, products) { // also one day (from → from+1) for /admin's daily report
   const { rows } = await pool.query(`SELECT * FROM orders WHERE op_day >= $1 AND op_day < $2 AND ${LIVE}`, [from, to]);
   // sales = what the food sold for: no delivery fee (it goes to the outside couriers), no cancelled orders
   const rowO = o => ({ type: o.type, source: o.source, deliveryFee: o.delivery_fee == null ? null : Number(o.delivery_fee), area: o.area,

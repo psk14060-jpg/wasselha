@@ -251,6 +251,32 @@ details.allx[open]>summary::after{content:" ▴"}
 .dec .dr{margin:0;font-size:13.5px;font-weight:600;padding:6px 10px;border-radius:10px}
 .dec .dr.ok{background:var(--good-soft);color:var(--good)}.dec .dr.bad{background:var(--bad-soft);color:var(--bad)}
 @media (max-width:980px){.dec .ftop,.dec .fprob{grid-column:1/-1}}
+/* daily report in the board's report style (2026-12-02) */
+.drep{grid-column:1/-1;display:grid;gap:12px;--ok:var(--good);--late:var(--bad);--accent:var(--olive)}
+.drep .rephead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:4px 0 10px;border-bottom:1px solid var(--line)}
+.drep .rephead h2{margin:0;font-size:20px;margin-inline-end:auto}
+.drep .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.drep .seg button{border:0;background:transparent;border-radius:7px;padding:5px 12px;font:inherit;font-weight:500;color:var(--muted);min-height:38px;cursor:pointer}
+.drep .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.drep .banner{border-radius:10px;padding:10px 12px;font-size:14px}
+.drep .banner[data-kind="info"]{background:var(--surface-2);color:var(--muted)}
+.drep .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.drep .tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:4px;min-width:0}
+.drep .tile span{font-size:13px;color:var(--muted)}.drep .tile b{font-size:22px;font-family:var(--f-mono);overflow-wrap:anywhere}
+.drep .tile small{font-size:12px;color:var(--muted)}.drep .tile small.up{color:var(--ok)}.drep .tile small.down{color:var(--late)}
+.drep .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;box-shadow:none}
+.drep .card h3{margin:0 0 10px;font-size:16px}.drep .card p{margin:6px 0;line-height:1.7}.drep .card ul{margin:6px 0;padding-inline-start:20px;line-height:1.8}
+.drep .card h4{margin:10px 0 2px;font-size:14.5px}.drep .card h4:first-of-type{margin-top:0}
+.drep .card .cnt{font-size:12px;background:var(--surface-2);border-radius:999px;padding:1px 8px;font-weight:600}
+.drep .brief{border-color:var(--accent)}.drep .muted{color:var(--muted);font-size:13px}
+.drep .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.drep .bars{display:grid;gap:6px}.drep .bar{display:grid;grid-template-columns:minmax(80px,38%) 1fr auto;gap:8px;align-items:center;font-size:14px}
+.drep .bar .bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.drep .bar .bt{height:10px;background:var(--surface-2);border-radius:6px;overflow:hidden}
+.drep .bar .bt i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.drep .bar b{font-family:var(--f-mono)}
+.drep .tile b.txt{font-family:inherit;font-size:19px}
+.drep .empty{color:var(--muted);font-size:13.5px}
+@media (max-width:560px){.drep .grid2{grid-template-columns:1fr}.drep .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -427,38 +453,53 @@ function bullet(v, t, low, s){
 }
 let lastDec = null;
 addEventListener("resize", () => { if (lastDec) renderDecision(lastDec); });
-// «صورة اليوم» (Hassan 2026-12-02: «يظهر أعلى صنف مبيعًا في نفس اليوم، المشاكل في ذلك اليوم أو اللخبطة أو التأخير؛ لا أهتم للأسبوع»):
-// today (or yesterday): sales against 3,000, the best sellers, and every order that went late, was cancelled, or got muddled.
+// the daily report (Hassan 2026-12-02: «بنفس ستايل التقارير في لوحة المطبخ لكن تقارير يومية»): the board's report layout —
+// tiles, the day's problems, then bars by item, channel, hour, cancel reasons and areas — for today or yesterday.
 let picSel = null;
 function renderDecision(x){
   lastDec = x;
   const el = $("dec"), P = x.pics;
-  if (!P) { el.innerHTML = `<p class="hint" style="grid-column:1/-1">ما قدرت أجيب صورة اليوم الحين.</p>`; return; }
+  if (!P) { el.innerHTML = `<p class="hint" style="grid-column:1/-1">ما قدرت أجيب التقرير اليومي الحين.</p>`; return; }
   if (!picSel) picSel = P.today.orders || new Date().getUTCHours() + 3 >= 15 ? "today" : "yest"; // before opening, yesterday is the useful day
-  const p = P[picSel], S = p.sales, isToday = picSel === "today";
+  const p = P[picSel], S = p.sales, c = p.rep || {}, isToday = picSel === "today", word = isToday ? "اليوم" : "أمس";
+  const fmtN = n => Number(n || 0).toLocaleString("en-US");
   const ref = isToday ? x.dayLastWeekSoFar : p.ref;
-  const chg = S && ref && ref.sales ? Math.round((S.sales - ref.sales) / ref.sales * 100) : null;
-  const tgt = (x.decision && x.decision.targets && x.decision.targets.branch) || 3000;
-  const pct = S ? Math.min(100, S.sales / tgt * 100) : 0;
-  let h = `<div class="dsw" role="tablist">${[["today", "اليوم"], ["yest", "أمس"]].map(([k, t]) => `<button type="button" role="tab" aria-selected="${picSel === k}" class="${picSel === k ? "on" : ""}" data-pic="${k}">${t} · ${dname(P[k].d)}</button>`).join("")}</div>`;
-  h += `<section class="card ftoday" aria-label="المبيعات"><div class="fto-k">${isToday ? "مبيعات اليوم حتى الآن" : "مبيعات أمس"}</div>
-    <div class="fto-row"><div class="fto-v">${S ? f0(S.sales) : "0"}<small>ريال</small></div>
-      <div class="fto-m"><span>${N(S ? f0(S.priced) : 0)} طلب</span>${S && S.priced ? `<span>متوسط ${N(f1(S.avg))}</span>` : ""}</div>
-      ${chg != null ? `<div class="fto-c ${chg >= 0 ? "up" : "down"}">${chg >= 0 ? "▲" : "▼"} ${N(Math.abs(chg) + "٪")} عن ${isToday ? "نفس الوقت " : ""}${dname(ref.d).split(" ")[0]} الماضي <span>(${N(f0(ref.sales))})</span></div>` : ""}</div>
-    <div class="gauge" aria-hidden="true"><i style="width:${pct}%;background:${SCOL[S && S.sales >= tgt ? "ok" : "warn"]}"></i></div>
-    <div class="fto-s">${S && S.sales >= tgt ? `فوق هدف ${f0(tgt)} اليومي` : `باقي ${N(f0(Math.max(0, tgt - (S ? S.sales : 0))))} على هدف ${f0(tgt)}`} · المباشر بعد المرتجع وبدون التوصيل وذا شفز، والتطبيقات تنضاف من كشوفها</div></section>`;
-  const max = Math.max(1, ...p.top.map(t => t.value));
-  h += `<section class="card ftop" aria-labelledby="ftH"><h2 id="ftH">الأكثر مبيعًا ${isToday ? "اليوم" : "أمس"}</h2>`
-    + (p.top.length ? `<ol class="tl">${p.top.map((t, i) => `<li><div class="tl-h"><span class="tl-n">${i + 1}</span><span class="tl-p">${esc(t.product)}</span><span class="tl-v">${N(f0(t.value))} ريال · ${N(t.qty)} بوكس</span></div>
-      <div class="tl-b"><i style="width:${t.value / max * 100}%"></i></div></li>`).join("")}</ol>` : `<p class="hint">ما فيه مبيعات للحين.</p>`) + `</section>`;
-  const group = (title, list, cls) => `<div class="pg ${list.length ? cls : "none"}"><div class="pg-h"><span>${title}</span><b>${N(list.length)}</b></div>`
-    + (list.length ? `<ul>${list.slice(0, 6).map(it => `<li>${esc(it.text)}</li>`).join("")}${list.length > 6 ? `<li class="more">و${N(list.length - 6)} غيرها</li>` : ""}</ul>` : `<p>ولا شي</p>`) + `</div>`;
-  const dr = p.drawer, drawerLine = dr && dr.count != null ? (Math.abs(dr.diff) < 1 ? `<p class="dr ok">الدرج مطابق (${N(f0(dr.count))})</p>` : `<p class="dr bad">الدرج: ${dr.diff < 0 ? "نقص" : "زيادة"} ${N(f0(Math.abs(dr.diff)))} ريال (العدّ ${N(f0(dr.count))} والمفروض ${N(f0(dr.expected))})</p>`)
-    : dr && !isToday ? `<p class="dr bad">الدرج ما انعدّ</p>` : "";
+  const delta = (cur, prev) => { if (!prev) return ""; const d = Math.round(100 * (cur - prev) / prev); return `<small class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}٪ عن ${isToday ? "نفس الوقت " : ""}${dname(ref.d).split(" ")[0]} الماضي</small>`; };
+  const bars = (obj) => { const ent = Object.entries(obj).filter(e => +e[1]); const max = Math.max(1, ...ent.map(e => +e[1] || 0));
+    return ent.length ? `<div class="bars">${ent.map(([k, v]) => `<div class="bar"><span class="bl">${esc(k)}</span><span class="bt"><i style="width:${Math.round(100 * v / max)}%"></i></span><b class="mono">${fmtN(v)}</b></div>`).join("")}</div>` : `<div class="empty">لا يوجد</div>`; };
+  const tgt = (x.decision && x.decision.targets && x.decision.targets.branch) || 3000, sales = S ? S.sales : 0;
+  const cx = c.cancelled || { orders: 0, value: 0, reasons: {} }, top = (c.topProducts || []).slice().sort((a, b) => b.sales - a.sales);
+  const dr = p.drawer;
+  const tiles = [
+    ["المبيعات", fmtN(sales) + " ر", (ref ? delta(sales, ref.sales) : "") + `<small>${sales >= tgt ? `فوق هدف ${fmtN(tgt)}` : `باقي ${fmtN(tgt - sales)} على ${fmtN(tgt)}`}</small>`],
+    ["الطلبات", fmtN(S ? S.priced : 0), ""], ["متوسط الطلب", fmtN(S && S.priced ? Math.round(S.avg) : 0) + " ر", ""],
+    ["الأكثر مبيعًا", top[0] ? esc(top[0].name) : "—", top[0] ? `<small>${fmtN(top[0].sales)} ر · ${top[0].boxes} بوكس</small>` : ""],
+    ["عملاء جدد", fmtN(c.cust ? c.cust.newCustomers : 0), ""], ["عملاء رجعوا", fmtN(c.cust ? c.cust.returning : 0), ""],
+    ["التأخير", fmtN(p.late.length), `<small>${c.late && c.late.measured ? `من ${c.late.measured} طلب` : ""}</small>`],
+    ["الملغى", fmtN(cx.orders), `<small>${fmtN(cx.value)} ر</small>`],
+    ["المرتجع", fmtN((c.returns || {}).total || 0) + " ر", `<small>${(c.returns || {}).count || 0}</small>`],
+    ["الهدر (تكلفة)", fmtN((c.waste || {}).cost || 0) + " ر", `<small>${(c.waste || {}).count || 0}</small>`],
+    ["الدرج", dr && dr.count != null ? (Math.abs(dr.diff) < 1 ? "مطابق" : (dr.diff < 0 ? "نقص " : "زيادة ") + fmtN(Math.abs(Math.round(dr.diff)))) : "ما انعدّ", dr && dr.count != null ? `<small>العدّ ${fmtN(dr.count)} · المفروض ${fmtN(Math.round(dr.expected))}</small>` : ""],
+  ];
+  const hl = h => { const hh = +h; return ((hh % 12) || 12) + (hh < 12 ? " ص" : " م"); };
+  const hs = Object.keys(c.byHour || {}).sort((a, b) => ((+a + 18) % 24) - ((+b + 18) % 24));
+  const hSales = {}, hOrders = {}; hs.forEach(h => { hSales[hl(h)] = (c.salesByHour || {})[h] || 0; hOrders[hl(h)] = c.byHour[h]; });
+  const group = (title, list) => `<h4>${title} <span class="cnt">${list.length}</span></h4>` + (list.length ? `<ul>${list.slice(0, 8).map(it => `<li>${esc(it.text)}</li>`).join("")}${list.length > 8 ? `<li class="muted">و${list.length - 8} غيرها</li>` : ""}</ul>` : `<p class="muted">ولا شي</p>`);
   const n = p.late.length + p.gone.length + p.mess.length;
-  h += `<section class="card fprob" aria-labelledby="fpH"><h2 id="fpH">مشاكل ${isToday ? "اليوم" : "أمس"}${n ? ` <span class="cnt">${N(n)}</span>` : ""}</h2>${drawerLine}
-    ${n ? `<div class="pgs">${group("التأخير", p.late, "bad")}${group("الإلغاء والمرتجع", p.gone, "warn")}${group("اللخبطة", p.mess, "warn")}</div>` : `<div class="dc-none">${chip("ok")}<span>ما فيه مشاكل ${isToday ? "اليوم" : "أمس"}.</span></div>`}</section>`;
-  el.innerHTML = h + `<div class="tip" id="decTip" hidden></div>`;
+  el.innerHTML = `<section class="drep" aria-label="التقرير اليومي">
+    <div class="rephead"><h2>التقرير اليومي</h2>
+      <div class="seg" role="group" aria-label="اليوم">${[["today", "اليوم"], ["yest", "أمس"]].map(([k, t]) => `<button type="button" data-pic="${k}" aria-pressed="${picSel === k}">${t} · ${dname(P[k].d)}</button>`).join("")}</div></div>
+    ${isToday ? `<div class="banner" data-kind="info">اليوم إلى الآن، والصفحة تتحدث كل دقيقة. المبيعات المباشرة بعد المرتجع وبدون التوصيل وذا شفز؛ التطبيقات تنضاف من كشوفها.</div>` : ""}
+    <div class="tiles">${tiles.map(t => `<div class="tile"><span>${t[0]}</span><b class="${/^[\d,.\s٪ر—]+$/.test(t[1]) ? "" : "txt"}">${t[1]}</b>${t[2]}</div>`).join("")}</div>
+    <div class="card brief"><h3>مشاكل ${word}${n ? "" : ": ولا شي"}</h3>${n ? group("التأخير", p.late) + group("الإلغاء والمرتجع", p.gone) + group("اللخبطة", p.mess) : `<p>ما فيه تأخير ولا إلغاء ولا لخبطة ${word}.</p>`}</div>
+    <div class="grid2">
+      <div class="card"><h3>المبيعات حسب الصنف (ريال)</h3>${bars(Object.fromEntries(top.map(t => [t.name + " · " + t.boxes + " بوكس", t.sales])))}</div>
+      <div class="card"><h3>المبيعات حسب القناة (ريال)</h3>${bars(Object.fromEntries(Object.entries(c.bySource || {}).sort((a, b) => b[1].sales - a[1].sales).map(([k, v]) => [k + " · " + v.orders + " طلب", Math.round(v.sales)])))}</div>
+      <div class="card"><h3>المبيعات حسب الساعة (ريال)</h3>${bars(hSales)}</div>
+      <div class="card"><h3>الطلبات حسب الساعة</h3>${bars(hOrders)}</div>
+      <div class="card"><h3>الملغى وأسبابه</h3>${cx.orders ? bars(Object.fromEntries(Object.entries(cx.reasons).sort((a, b) => b[1].orders - a[1].orders).map(([k, v]) => [k + " · " + v.value + " ر", v.orders]))) : `<div class="empty">ما فيه ملغى</div>`}</div>
+      <div class="card"><h3>أحياء التوصيل</h3>${bars(Object.fromEntries(Object.entries(c.byArea || {}).sort((a, b) => b[1] - a[1]).slice(0, 10)))}</div>
+    </div></section><div class="tip" id="decTip" hidden></div>`;
   el.querySelectorAll("[data-pic]").forEach(b => b.onclick = () => { picSel = b.dataset.pic; renderDecision(lastDec); });
 }
 const TARGETS_REPLY = 5;
