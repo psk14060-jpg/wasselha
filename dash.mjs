@@ -12,6 +12,8 @@ import { execRow, HEADERS } from "./execsummary.mjs";
 import { keyOf } from "./blacklist.mjs";
 import { read } from "./sheets.mjs";
 import { drawerOf, START as DRAWER_START } from "./drawer.mjs";
+import { dayPicture } from "./today.mjs";
+import { getMenu } from "./menu.mjs";
 import { parseApps, parseWa, branchMonth, lastDay, series, week7, decide, TARGETS } from "./decisions.mjs";
 
 const APPS = ["chefz", "hunger", "keeta", "ninja"];
@@ -163,6 +165,14 @@ export async function adminData(pool, now = Date.now()) {
   const dayOf = d => { const x = days.find(y => y.d === d); return x ? { d, day: x.day, sales: x.sales, priced: x.priced, avg: x.priced ? r2(x.sales / x.priced) : 0, fees: x.fees, cancelled: x.cancelled, apps: x.apps, ch: x.ch } : null; };
   return { at: now, today, decision, weeks: weeks.reverse(), last: full[full.length - 1] || null, before: full[full.length - 2] || null, appsRead: !!apps,
     day: dayOf(today), dayLastWeek: dayOf(addDays(today, -7)),
+    // «صورة اليوم» (Hassan 2026-12-02): today and yesterday, each with its best sellers, problems and drawer
+    pics: await (async () => {
+      const products = (await getMenu().catch(() => null))?.products || [];
+      const yest = addDays(today, -1);
+      const one = async (d, ref) => ({ ...(await dayPicture(pool, d, products, now)), sales: dayOf(d), ref,
+        drawer: d >= DRAWER_START.day ? await drawerOf(pool, d).catch(() => null) : null });
+      return { today: await one(today, null), yest: await one(yest, dayOf(addDays(today, -8))) };
+    })().catch(e => { console.log("pics: " + e.message); return null; }),
     dayLastWeekSoFar: await collectDays(pool, addDays(today, -7), addDays(today, -7), now - 7 * 864e5).then(r => r[0] ? { d: r[0].d, sales: r[0].sales, priced: r[0].priced } : null).catch(() => null),
     // the week so far (Sunday → today) against the same days of last week (2026-11-28: the big cards are the last FULL week and looked frozen)
     weekSoFar: sumDays(days, weekStart(today), today), weekSoFarBefore: sumDays(days, addDays(weekStart(today), -7), addDays(today, -7)) };

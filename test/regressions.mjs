@@ -9,7 +9,9 @@ const { findPoint } = await import("../location.mjs");
 const { keyOf } = await import("../blacklist.mjs");
 const { placeUnknown } = await import("../reader.mjs");
 const menu = await getMenu();
-let n = 0; const t = (name, fn) => { fn(); n++; console.log("✓", name); };
+// async checks are awaited before the summary (2026-12-02: an async check printed ✓ before failing, and grep hid the exit code)
+let n = 0; const pending = [];
+const t = (name, fn) => { n++; const r = fn(); if (r && r.then) pending.push(r.then(() => console.log("✓", name))); else console.log("✓", name); };
 
 const { normItemLines, linesSum, unpricedLines } = await import("../itemlines.mjs");
 t("2026-11-08 #21: بوكس مضاف بسعر مكتوب بأي شكل يدخل الإجمالي", () => {
@@ -182,7 +184,6 @@ t("2026-11-07 #35: سطر صنف انكسر بـ Enter ما يصفّر الإج�
   assert.equal(sum(broken), 20);
   assert.equal(sum("1 × قوارب 18 قطعة — 35 ريال\n2 × كب بيتزا 28 قطعة — 94 ريال"), 129);
 });
-console.log(`\n${n} checks passed`);
 
 // the subsidy is off now (Hassan 2026-11-08)
 assert.equal(subsidyForReal({ type: "del", source: "call", deliveryFee: 10, total: 75, due: Date.parse("2026-11-08T19:00:00+03:00"), created: Date.now(), items: "1 × كب بيتزا 42 قطعة — 65 ريال" }).amount, 0);
@@ -494,3 +495,27 @@ t("2026-12-01 مبيعات اليوم ظاهرة في أعلى الشاشة ال
   const d = fs.readFileSync(new URL("../dash.mjs", import.meta.url), "utf8");
   assert.ok(d.includes("created <= $3::bigint") && d.includes("dayLastWeekSoFar"));
 });
+t("2026-12-02 صورة اليوم: أعلى صنف، والتأخير والإلغاء واللخبطة برقم الطلب", async () => {
+  const td = await import("../today.mjs");
+  const T = h => Date.parse("2026-12-02T" + h + ":00+03:00");
+  const orders = [
+    { id: 1, num: 1, source: "wa", type: "del", status: "done", total: 99, items: "2 × كب بيتزا 28 قطعة (رانش) — 94 ريال", note: "", due: T("16:30"), travel_min: 10, created: T("15:00"), pay: "cash" },
+    { id: 2, num: 2, source: "shop", type: "pick", status: "done", total: 38, items: "1 × كباجي جبن سائل 20 قطعة — 38 ريال\n1 × ماء", note: "⚠ ناقص: الوقت · x", due: T("16:00"), created: T("15:50"), pay: null },
+    { id: 3, num: 3, source: "call", type: "pick", status: "cancelled", total: 45, items: "1 × فطائر مثلثة 30 قطعة — 45 ريال", cancel_reason: "العميل ما رد", due: T("17:00"), created: T("16:00") },
+    { id: 4, num: 4, source: "chefz", type: "del", status: "done", total: 67.5, items: "1 × كب بيتزا 28 قطعة — 47 ريال", due: T("17:00"), created: T("16:00") },
+  ];
+  const events = [
+    { order_id: 1, kind: "status", to_status: "prep", at: T("15:10") }, { order_id: 1, kind: "status", to_status: "ready", at: T("16:05") },
+    { order_id: 1, kind: "status", to_status: "out", at: T("16:31") }, { order_id: 1, kind: "edited", at: T("15:20") },
+    { order_id: 2, kind: "status", to_status: "prep", at: T("15:52") }, { order_id: 2, kind: "status", to_status: "ready", at: T("15:58") },
+    { order_id: 2, kind: "status", to_status: "prep", at: T("15:59") }, { order_id: 2, kind: "status", to_status: "ready", at: T("16:02") },
+  ];
+  const p = td.picture(orders, events, [{ kind: "return", amount: 20, reason: "محروق" }], [{ name: "كب بيتزا" }, { name: "كباجي جبن سائل" }], T("23:00"));
+  assert.equal(p.top[0].product, "كب بيتزا"); assert.equal(p.top[0].qty, 2, "The Chefz is not counted in best sellers");
+  assert.equal(p.late.length, 1); assert.ok(p.late[0].text.startsWith("#1") && p.late[0].text.includes("انتظر المندوب 26 د"));
+  assert.equal(p.gone.length, 2); assert.ok(p.gone[0].text.includes("العميل ما رد"));
+  const m = p.mess.map(x => x.text).join(" | ");
+  for (const w of ["#1 تعدّلت أصنافه", "#2 رجع من جاهز", "#2 ناقصه معلومة: الوقت", "#2 فيه صنف بدون سعر", "#2 انقفل بدون طريقة دفع"]) assert.ok(m.includes(w), w);
+});
+await Promise.all(pending);
+console.log(`\n${n} checks passed`);
