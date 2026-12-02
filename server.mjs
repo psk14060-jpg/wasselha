@@ -98,19 +98,6 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
-  // one-off (2026-12-02): how many customers are registered — removed next commit
-  await (async () => {
-    const { customerKey } = await import("./reports.mjs");
-    const { rows } = await pool.query("SELECT source, status, wa_from, phone, op_day::text AS d FROM orders WHERE status NOT IN ('pending','dismissed')");
-    const live = rows.filter(o => o.status !== "cancelled"), days = new Map(), src = {};
-    let noNum = 0;
-    for (const o of live) { const k = customerKey(o); if (!k) { noNum++; continue; } if (!days.has(k)) days.set(k, new Set()); days.get(k).add(o.d); }
-    for (const o of live) { const k = customerKey(o); if (k && !src[k]) src[k] = o.source; }
-    const by = {}; for (const k in src) by[src[k]] = (by[src[k]] || 0) + 1;
-    const rep = [...days.values()].filter(s => s.size >= 2).length, rep3 = [...days.values()].filter(s => s.size >= 3).length;
-    const cancOnly = new Set(rows.filter(o => o.status === "cancelled").map(customerKey).filter(k => k && !days.has(k))).size;
-    console.log(`custcount: numbers ${days.size}, repeat(2+ days) ${rep}, 3+ days ${rep3}, first source ${JSON.stringify(by)}, live orders ${live.length}, without number ${noNum}, cancelled-only numbers ${cancOnly}`);
-  })().catch(e => console.log("custcount: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
