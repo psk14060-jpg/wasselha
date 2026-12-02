@@ -474,7 +474,7 @@ function renderDecision(x){
     ["المبيعات", fmtN(sales) + " ر", (ref ? delta(sales, ref.sales) : "") + `<small>${sales >= tgt ? `فوق هدف ${fmtN(tgt)}` : `باقي ${fmtN(tgt - sales)} على ${fmtN(tgt)}`}</small>`],
     ["الطلبات", fmtN(S ? S.priced : 0), ""], ["متوسط الطلب", fmtN(S && S.priced ? Math.round(S.avg) : 0) + " ر", ""],
     ["الأكثر مبيعًا", top[0] ? esc(top[0].name) : "—", top[0] ? `<small>${fmtN(top[0].sales)} ر · ${top[0].boxes} بوكس</small>` : ""],
-    ["عملاء جدد", fmtN(c.cust ? c.cust.newCustomers : 0), ""], ["عملاء رجعوا", fmtN(c.cust ? c.cust.returning : 0), ""],
+    ["أرقام أول مرة", fmtN(c.cust ? c.cust.newCustomers : 0), `<small>ما لها طلب في اللوحة من 31 أكتوبر، مو بالضرورة عميل جديد</small>`], ["أرقام رجعت", fmtN(c.cust ? c.cust.returning : 0), `<small>لها طلب قبل في اللوحة</small>`],
     ["التأخير", fmtN(p.late.length), `<small>${c.late && c.late.measured ? `من ${c.late.measured} طلب` : ""}</small>`],
     ["الملغى", fmtN(cx.orders), `<small>${fmtN(cx.value)} ر</small>`],
     ["المرتجع", fmtN((c.returns || {}).total || 0) + " ر", `<small>${(c.returns || {}).count || 0}</small>`],

@@ -183,3 +183,4 @@ Deploy: push branch `minigeesh-orders`, then trigger the deploy (Render shows au
 - Hassan: «بنفس ستايل التقارير في لوحة المطبخ لكن تقارير يومية». renderDecision in admin.template.html draws `.drep`: seg اليوم/أمس, tiles, «مشاكل اليوم» card, grid2 bars (صنف، قناة، ساعة، طلبات بالساعة، الملغى، الأحياء).
 - Data: pics.today/yest.rep = weekFigures(d, d+1) from reports.mjs (now exported) + cust from weekCustomers. Errors log as "dayrep:".
 - CSS is the board's .rep rules copied under `.drep` with --ok/--late/--accent mapped to admin's --good/--bad/--olive.
+- Lesson 2026-12-02: «عملاء جدد» on the daily report = phone numbers with no earlier order in the board (board data starts 2026-10-31; the shop opened Oct 2025). On 1 Dec 16 of them: 8 calls, 4 shop, 2 wa, 2 web; walk-ins/callers often gave no number before. Labelled «أرقام أول مرة» with that caveat — never call it new customers.
