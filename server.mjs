@@ -98,6 +98,20 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
+  // one-off (2026-12-02): Hassan doubts 16 new customers on 1 Dec — list them (last 4 digits only), removed next commit
+  await (async () => {
+    const { rows } = await pool.query("SELECT num, source, wa_from, phone, op_day::text AS d, status, created FROM orders WHERE status NOT IN ('pending','dismissed') ORDER BY created");
+    const l9 = v => String(v || "").replace(/\D/g, "").slice(-9);
+    const min = rows.reduce((m, o) => o.d < m ? o.d : m, "9999");
+    const day = rows.filter(o => o.d === "2026-12-01");
+    console.log(`newcust: db starts ${min}, orders 1 Dec ${day.length}`);
+    for (const o of day) {
+      const k = [l9(o.wa_from), l9(o.phone)].filter(x => x.length === 9);
+      const prior = rows.filter(x => x.d < "2026-12-01" && k.length && (k.includes(l9(x.wa_from)) || k.includes(l9(x.phone))));
+      const priorLive = prior.filter(x => x.status !== "cancelled");
+      console.log(`newcust: #${o.num} ${o.source} ${o.status} wa=${l9(o.wa_from).slice(-4) || "-"} ph=${l9(o.phone).slice(-4) || "-"} prior=${priorLive.length} priorCancelled=${prior.length - priorLive.length} first=${priorLive[0] ? priorLive[0].d : "-"}`);
+    }
+  })().catch(e => console.log("newcust: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
