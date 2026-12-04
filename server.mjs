@@ -513,7 +513,9 @@ const server = http.createServer(async (req, res) => {
     // login
     // /tv and /admin (المدير التنفيذي 2026-11-17): read-only screens, each behind its own code (env TV_CODE / OWNER_CODE)
     // «إدارة مينيقيش» للجوال — معاينة (Hassan 2026-12-04): /admin2 + /api/dash/day?d=YYYY-MM-DD, same owner code as /admin
-    if (p === "/admin2" && req.method === "GET") { res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", "admin2.html"))); }
+    // Hassan approved 2026-12-04 11:27 («اعتمدها»): /admin is now the mobile screen; /admin2 keeps working; the old page stays at /admin-old
+    if ((p === "/admin" || p === "/admin2") && req.method === "GET") { res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", "admin2.html"))); }
+    if (p === "/admin-old" && req.method === "GET") { res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", "admin.html"))); }
     if (p === "/api/dash/day" && req.method === "GET") {
       if (!codeSet("admin")) return send(res, 503, { error: "رمز الإدارة ما انضبط بعد (OWNER_CODE في Render)" });
       const bk = "dash:admin:" + clientIp(req), fails = buckets.get(bk);
@@ -523,7 +525,7 @@ const server = http.createServer(async (req, res) => {
       try { return send(res, 200, range === "week" || range === "month" ? await rangeView(pool, range, String(url.searchParams.get("d") || ""), await appsRows()) : await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows())); }
       catch (e) { console.log("dayview: " + e.message); return send(res, 500, { error: "ما قدرت أجيب اليوم" }); }
     }
-    if ((p === "/tv" || p === "/admin") && req.method === "GET") {
+    if (p === "/tv" && req.method === "GET") {
       // /tv: the page itself holds no numbers; it asks for Hassan's code when the device has no TV session (tvAuthed)
       res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", p.slice(1) + ".html")));
     }

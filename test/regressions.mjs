@@ -622,5 +622,10 @@ t("2026-12-04 لوحة تفاعلية: الأسبوع من الأحد والشه
   assert.equal(T.channels.reduce((s, c) => s + c.sales, 0), 170, "channels add up to the period total");
   assert.equal(T.hours.reduce((s, h) => s + h.sales, 0), 170, "hours add up to the period total");
 });
+t("2026-12-04 حسن اعتمد الشاشة الجديدة: /admin تفتح شاشة الجوال، والقديمة على /admin-old", async () => {
+  const fs = await import("node:fs"); const src = fs.readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+  assert.ok(/p === "\/admin" \|\| p === "\/admin2"\) && req.method === "GET"\) \{[^\n]*admin2\.html/.test(src), "/admin serves admin2.html");
+  assert.ok(/p === "\/admin-old"[^\n]*"admin\.html"/.test(src), "the old page stays reachable");
+});
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);
