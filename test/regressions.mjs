@@ -608,6 +608,7 @@ t("2026-12-04 صفحة /admin2 تنبني وسكربتها يترجم (تعلي�
   vm.runInNewContext(js + "\n;globalThis.__X = typeof drawChart;", ctx); assert.equal(ctx.__X, "function");
   const shown = html.replace(/<script>[\s\S]*?<\/script>/g, m => m.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "")).replace(/<style>[\s\S]*?<\/style>/g, "");
   for (const w of ["/admin", "معاينة", "API", "op_day"]) assert.ok(!shown.includes(w), "no technical words on the owner's screen: " + w);
+  assert.ok(/pointer:coarse[\s\S]{0,120}style\.zoom/.test(html), "a phone in «desktop site» mode is zoomed back to its own width (Hassan's phone 2026-12-04)");
   for (const w of ["قبل بدء الوردية", "الدرج بانتظار عدّ الإقفال", "وقت تسجيل الطلب", "يوميًا", "المتبقي", "تحقق"]) assert.ok(js.includes(w), w);
 });
 await Promise.all(pending);

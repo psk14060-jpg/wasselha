@@ -6,6 +6,12 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#f6f1e6">
 <title>إدارة مينيقيش</title>
+<script>
+// A phone browser in «desktop site» mode ignores the viewport tag and lays the page out 980px wide, so everything shows tiny
+// (Hassan's phone 2026-12-04: the column was 528 of 980). On a touch phone, zoom the page back to the screen's own width.
+(function () { try { var sw = Math.min(screen.width, screen.height), w = window.innerWidth;
+  if (matchMedia("(pointer:coarse)").matches && sw < 700 && w > sw * 1.4) document.documentElement.style.zoom = (w / sw).toFixed(3); } catch (e) {} })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
