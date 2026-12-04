@@ -160,6 +160,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .gate .err{color:var(--orange);min-height:22px;font-size:14px;margin-top:8px}
 .loading{color:var(--muted);text-align:center;padding:40px 0}
 @media (prefers-reduced-motion:reduce){.sheet,.scrim,.q > button .ar{transition:none}}
+/* Owner dashboard: keep the figures and exceptions readable in mobile and desktop-view browsers. */
+.wrap{width:100%;max-width:980px;padding-inline:clamp(16px,3vw,32px)}
+.hero{background:linear-gradient(115deg,#4b5b2e,#303e20);padding:clamp(20px,4vw,34px);border-radius:18px}
+.hero .big{font-size:clamp(48px,8vw,76px);margin-block:12px}
+.hero .meta,.case .sub,.month .foot,.hero .apps,.pick .state{font-size:1rem}
+.hero .meta{border-top:1px solid #ffffff38;padding-top:10px}
+.month{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px}
+.meter{margin-top:10px}
+.q>button{min-height:56px}
+@media(min-width:700px){.wrap{font-size:18px}.hero .meta,.case .sub,.month .foot,.hero .apps{font-size:17px}}
 </style>
 </head>
 <body>
@@ -209,7 +219,11 @@ async function load(keep) {
 
 function render() {
   const D = data, S = D.sales;
-  const state = D.live ? `الوردية جارية · آخر تحديث ${tfmt(D.at)}` : "وردية مقفلة";
+  const opening = Date.parse(D.d + "T15:30:00+03:00");
+  const closing = opening + 9 * 3600e3;
+  const beforeOpen = D.live && D.at < opening;
+  const afterClose = D.live && D.at >= closing;
+  const state = beforeOpen ? "قبل بدء الوردية" : afterClose ? "انتهت ساعات الخدمة" : D.live ? `الوردية جارية · آخر تحديث ${tfmt(D.at)}` : "وردية مقفلة";
   let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b></div>
   <div class="datebar">
     <button class="nav" id="prev" aria-label="اليوم السابق" ${D.d <= FIRST ? "disabled" : ""}>›</button>
@@ -226,12 +240,12 @@ function render() {
     const have = A.rows.filter(r => !r.missing), miss = A.rows.filter(r => r.missing).map(r => r.platform);
     return (have.length ? have.map(r => `<span>${esc(r.platform)} <b class="n">${n(r.sales)}</b></span>`).join("") : "") + `<span class="pend">كشف ${miss.join(" و")} قيد الانتظار</span>`;
   };
-  h += `<section class="hero" aria-label="المبيعات المباشرة"><div class="lbl">المبيعات المباشرة${D.live ? " حتى الآن" : ""}</div>`;
+  h += `<section class="hero" aria-label="المبيعات المباشرة"><div class="lbl">${beforeOpen ? "قيمة الطلبات المباشرة المسجّلة للوردية القادمة" : D.live ? "قيمة الطلبات المباشرة المسجّلة" : "المبيعات المباشرة"}</div>`;
   if (S && (S.priced || S.direct)) {
     h += `<div class="big n">${n(S.direct)}<small>ريال</small></div>
       <div class="meta n">${orders(S.priced)} · ${riyal(S.avg)} متوسط الفاتورة</div>
       <div class="apps">${appsLine()}</div>`;
-    if (D.curve && D.curve.length >= 2) h += `<div class="chart" id="chart"></div>`;
+    if (D.curve && !beforeOpen && D.curve.length > 2) h += `<div class="chart" id="chart"></div>`;
   } else h += `<div class="big n" style="font-size:30px">بانتظار البيانات</div><div class="meta">ما فيه طلبات مباشرة مسجّلة لهذا اليوم.</div>`;
   h += `</section>`;
 
@@ -241,7 +255,7 @@ function render() {
     h += caseBtn(C[0], 0);
     if (C.length > 1) h += `<button class="more" id="moreCases">عرض بقية الحالات (${n(C.length - 1)})</button>`;
   } else if (!D.checked.orders) h += `<div class="case wait calm"><div class="t"><div class="ttl">ما نقدر نحكم على اليوم: ما فيه طلبات مسجّلة</div></div></div>`;
-  else if (D.live) h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة إلى الآن</div><div class="sub">الدرج يُحكم عليه بعد عدّ الإقفال.</div></div></div>`;
+  else if (D.live) h += `<div class="case calm"><div class="t"><div class="ttl">الدرج بانتظار عدّ الإقفال</div><div class="sub">تظهر نتيجة المطابقة بعد تسجيل العدّ.</div></div></div>`;
   else h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة</div><div class="sub">الدرج انعدّ ومطابق، وكل الطلبات مقفلة بطريقة دفع.</div></div></div>`;
 
   // 3 — the month
@@ -249,10 +263,10 @@ function render() {
   h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName(M.month)} اليومي${M.withApps ? "" : " · المباشر"}</h2>`;
   if (M.avg == null) h += `<div class="empty">ما فيه أيام مقفلة في الشهر لين ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))}.</div>`;
   else {
-    const max = Math.max(M.target * 1.25, M.avg * 1.08), w = Math.min(100, 100 * M.avg / max), tg = 100 * M.target / max;
+    const pct = Math.round(100 * M.avg / M.target), w = Math.max(0, Math.min(100, 100 * M.avg / M.target));
     h += `<div class="line"><span class="avg n">${n(M.avg)}<small>ريال</small></span>
       <span class="gap n ${M.gap < 0 ? "down" : "up"}">${M.gap < 0 ? `ناقص ${riyal(-M.gap)} عن الهدف` : `فوق الهدف بـ ${riyal(M.gap)}`}</span></div>
-      <div class="meter" role="img" aria-label="المتوسط ${n(M.avg)} من هدف ${n(M.target)}"><i style="width:${w}%"></i><span class="tg" style="inset-inline-start:${tg}%"></span><span class="tgl n" style="inset-inline-start:${tg}%">الهدف ${n(M.target)}</span></div>
+      <div class="n">تحقّق ${n(pct)}٪ من هدف ${n(M.target)} ريال يوميًا</div><div class="meter" role="img" aria-label="المتوسط ${n(M.avg)} من هدف ${n(M.target)}"><i style="width:${w}%"></i></div>
       <div class="foot n">${esc(dshort.format(new Date(M.from + "T12:00:00Z")))} – ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))} · ${cnt(M.closed, "يوم مقفل واحد", "يومان مقفلان", "أيام مقفلة", "يومًا مقفلًا")}${M.zero.length ? ` · منها ${n(M.zero.length)} بلا مبيعات` : ""}${M.missing.length ? ` · ${n(M.missing.length)} ناقص خارج الحساب` : ""}<br>
       ${M.withApps ? "يشمل المباشر وكشوف هنقرستيشن وذا شفز" : `متوسط المباشر فقط؛ كشوف التطبيقات تغطي ${n(M.appsDays)} من ${cnt(M.closed, "يوم واحد", "يومين", "أيام", "يومًا")}`}</div>`;
   }
@@ -266,7 +280,7 @@ function render() {
     ["late", "وش اللي أخّر الطلبات؟", late.length ? orders(late.length) : "ولا طلب", lateBody],
   ];
   h += `<section class="qs">` + Q.map(([k, t, hint, fn]) => `<div class="q ${openQ === k ? "open" : ""}" data-q="${k}"><button aria-expanded="${openQ === k}" aria-controls="qb-${k}"><span>${t}</span><span class="k n">${hint}</span><span class="ar">⌄</span></button><div class="body" id="qb-${k}">${openQ === k ? fn() : ""}</div></div>`).join("") + `</section>`;
-  h += `<p class="notice">المبيعات شاملة الضريبة، بعد المرتجع وبدون رسوم التوصيل.${S && S.returns ? ` المرتجع المخصوم ${riyal(S.returns)}.` : ""}${S && S.appOrders ? ` طلبات التطبيقات في اللوحة (${n(S.appOrders)}) مبيعاتها من الكشوف.` : ""} هذي معاينة؛ الشاشة الحالية في /admin ما تغيّرت.</p>`;
+  h += `<p class="notice">المبيعات شاملة الضريبة، بعد المرتجع وبدون رسوم التوصيل.${S && S.returns ? ` المرتجع المخصوم ${riyal(S.returns)}.` : ""}${S && S.appOrders ? ` طلبات التطبيقات في اللوحة (${n(S.appOrders)}) مبيعاتها من الكشوف.` : ""}</p>`;
   $("app").innerHTML = h;
   wire();
   if ($("chart")) drawChart();
