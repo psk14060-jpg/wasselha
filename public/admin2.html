@@ -80,6 +80,19 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .case.wait .ttl{font-weight:600}
 .more{display:inline-block;margin:8px 4px 0;font-size:14px;color:var(--olive);text-decoration:underline;text-underline-offset:3px;min-height:32px}
 
+/* reconciliation lines: they make the numbers add up to the big one */
+.hero .recon{font-size:14.5px;color:#e9eedb;margin:-6px 0 10px}
+.hero .recon.warn{color:#ffd2ae}
+.chrow.adj .nm,.chrow.adj .sv{color:var(--orange)}
+.chrow.adj .sm{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.chrow.tot{border-top:1px solid var(--ink)}
+.hr.adj .h,.hr.adj .v{color:var(--orange)} .hr.adj .t{font-size:13.5px;color:var(--muted)}
+.hr.tot{border-top:1px solid var(--line);padding-top:6px;margin-top:4px;font-weight:700}
+.case.unk{border-inline-start-color:var(--orange);min-height:0;background:var(--orange-soft)}
+.case.unk .sub{color:#7a4a22}
+.book.match{border-color:var(--orange);border-inline-start:4px solid var(--orange)}
+.book.match .bh span{color:var(--orange)}
+
 /* bookings: kept apart from what was sold */
 .book{margin-top:12px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
 .book .bh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -253,57 +266,69 @@ function render() {
     const have = A.rows.filter(r => !r.missing), miss = A.rows.filter(r => r.missing).map(r => r.platform);
     return (have.length ? have.map(r => `<span>${esc(r.platform)} <b class="n">${n(r.sales)}</b></span>`).join("") : "") + `<span class="pend">كشف ${miss.join(" و")} قيد الانتظار</span>`;
   };
-  // today: only what was sold («تم») counts; bookings and open orders sit apart. A closed day counts every order as before.
-  const E = D.live ? D.executed : null;
-  const sales = E ? E.sales : S ? S.direct : 0, cntO = E ? E.orders : S ? S.priced : 0, avg = cntO ? sales / cntO : 0;
-  h += `<section class="hero" aria-label="المبيعات"><div class="lbl">${D.live ? "المبيعات المنفّذة حتى الآن" : "المبيعات"}</div>`;
-  if (D.live && D.shift === "before" && !cntO) {
-    h += `<div class="big word">قبل بدء الوردية</div><div class="meta n">ما فيه مبيعات منفّذة بعد. تبدأ الساعة ${open0}.</div>`;
-  } else if (cntO) {
-    h += `<div class="big n">${n(sales)}<small>ريال</small></div>
-      <div class="stats n"><div><span>الطلبات</span><b>${n(cntO)}</b></div><div><span>متوسط الفاتورة</span><b>${n(avg)}<small>ريال</small></b></div></div>`;
+  // one definition, live or closed: only orders handed over («تم»), minus the returns; bookings and open orders sit apart
+  const U = new Set(D.unread || []);
+  h += `<section class="hero" aria-label="المبيعات"><div class="lbl">${D.live ? "المبيعات المنفّذة حتى الآن" : "المبيعات المنفّذة"}</div>`;
+  if (!S) h += `<div class="big word">تعذّر التحقق من المبيعات</div><div class="meta">ما قدرنا نقرأ طلبات هذا اليوم الحين. حدّث الصفحة بعد شوي.</div>`;
+  else if (D.live && D.shift === "before" && !S.orders) h += `<div class="big word">قبل بدء الوردية</div><div class="meta n">ما فيه مبيعات منفّذة بعد. تبدأ الساعة ${open0}.</div>`;
+  else if (S.orders || S.returns) {
+    h += `<div class="big n">${n(S.net)}<small>ريال</small></div>`;
+    if (S.returns) h += `<div class="recon n">الأصناف ${n(S.gross)} − المرتجع ${n(S.returns)} = ${n(S.net)} ريال</div>`;
+    if (S.returns == null) h += `<div class="recon warn">تعذّر التحقق من المرتجع؛ الرقم قبل خصمه</div>`;
+    h += `<div class="stats n"><div><span>الطلبات</span><b>${n(S.orders)}</b></div><div><span>متوسط الفاتورة</span><b>${S.avg == null ? "—" : n(S.avg)}<small>ريال</small></b></div></div>`;
     if (!D.live || D.apps.status !== "unread") h += `<div class="apps">${appsLine()}</div>`;
-    if (D.sold && D.sold.length) h += `<ul class="sold n">${D.sold.map(o => `<li><span>${tfmt(o.t)} · #${n(o.num)} ${esc(o.src)}</span><b>${n(o.value)} ريال</b></li>`).join("")}</ul><div class="basis">الوقت = وقت تسجيل الطلب</div>`;
-    else if (D.curve && D.curve.length >= 2) h += `<div class="chart" id="chart"></div><div class="basis">الوقت على الرسم = وقت تسجيل الطلب، والمحجوز من يوم قبل على موعده. المس الرسم لترى المبيعات حتى أي ساعة.</div>`;
-  } else h += `<div class="big word">${D.live ? "ما فيه مبيعات منفّذة بعد" : "ما فيه مبيعات"}</div><div class="meta">${D.live ? "أول طلب يتسلّم يظهر هنا." : "ما فيه طلبات مسجّلة لهذا اليوم."}</div>`;
+    if (D.sold && D.sold.length) h += `<ul class="sold n">${D.sold.map(o => `<li><span>${tfmt(o.t)} · #${n(o.num)} ${esc(o.src)}</span><b>${n(o.value)} ريال</b></li>`).join("")}${(S.retList || []).map(r => `<li><span>${r.at ? tfmt(r.at) + " · " : ""}مرتجع${r.num ? ` #${n(r.num)}` : ""}</span><b>${sn(-r.amount)} ريال</b></li>`).join("")}</ul><div class="basis">الوقت = وقت تسجيل الطلب، والمرتجع وقت تسجيله</div>`;
+    else if (D.curve && D.curve.length >= 2) h += `<div class="chart" id="chart"></div><div class="basis">الوقت على الرسم = وقت تسجيل الطلب، والمحجوز من يوم قبل على موعده${S.returns ? "، والمرتجع ينخصم وقت تسجيله" : ""}. المس الرسم لترى المبيعات حتى أي ساعة.</div>`;
+  } else h += `<div class="big word">${D.live ? "ما فيه مبيعات منفّذة بعد" : "ما فيه مبيعات منفّذة"}</div><div class="meta">${D.live ? "أول طلب يتسلّم يظهر هنا." : D.pending ? "كل طلبات اليوم بقت مفتوحة، وهي تحت." : "ما فيه طلبات مسجّلة لهذا اليوم."}</div>`;
   h += `</section>`;
 
-  // bookings and open orders: not sales until they are handed over
-  const B = D.booked;
-  if (B && B.orders) h += `<section class="book" aria-label="الحجوزات والطلبات المفتوحة"><div class="bh"><b>${D.shift === "before" ? "حجوزات اليوم" : "حجوزات وطلبات مفتوحة"}</b><span class="n">${n(B.value)} ريال</span></div>
-    <div class="bs">${orders(B.orders)} · ما تنحسب مبيعات إلا بعد التسليم</div>
+  // open orders: bookings while the shift runs; after it, orders that need reconciling. Never sales.
+  const B = D.pending;
+  if (B) h += `<section class="book ${B.kind === "match" ? "match" : ""}" aria-label="${B.kind === "match" ? "طلبات تحتاج مطابقة" : "الحجوزات والطلبات المفتوحة"}"><div class="bh"><b>${B.kind === "match" ? "طلبات تحتاج مطابقة" : D.shift === "before" ? "حجوزات اليوم" : "حجوزات وطلبات مفتوحة"}</b><span class="n">${n(B.value)} ريال</span></div>
+    <div class="bs">${orders(B.orders)} · ${B.kind === "match" ? "انتهى اليوم وما انقفلت، فما انحسبت مبيعات. تحتاج «تم» أو إلغاء بسبب." : "ما تنحسب مبيعات إلا بعد التسليم"}</div>
     <ul class="n">${B.list.map(o => `<li><span class="w">${o.due ? tfmt(o.due) : "—"}</span><span>#${n(o.num)} ${esc(o.src)} <span class="st">${ST[o.status] || ""}</span></span><b>${n(o.value)}</b></li>`).join("")}</ul></section>`;
 
-  // 2 — the most important open case
+  // what could not be read is said, never shown as zero
+  const UN = { sales: "المبيعات", returns: "المرتجع", drawer: "الدرج", month: "متوسط الشهر", late: "التأخير" };
+  const un = Object.keys(UN).filter(k => U.has(k));
+  if (un.length) h += `<div class="case unk"><div class="t"><div class="ttl">تعذّر التحقق: ${un.map(k => UN[k]).join("، ")}</div><div class="sub">ما قدرنا نقرأ بياناتها الحين؛ ما تنعرض كصفر ولا كمطابق.</div></div></div>`;
+
+  // 2 — the most important open case; with none, only the facts that were really checked
   const C = D.cases || [];
   if (C.length) {
     h += caseBtn(C[0], 0);
     if (C.length > 1) h += `<button class="more" id="moreCases">عرض بقية الحالات (${n(C.length - 1)})</button>`;
-  } else if (!D.checked.orders) h += `<div class="case wait calm"><div class="t"><div class="ttl">ما نقدر نحكم على اليوم: ما فيه طلبات مسجّلة</div></div></div>`;
-  else if (D.live) h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة إلى الآن</div></div></div>`;
-  else h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة</div><div class="sub">الدرج انعدّ ومطابق، وكل الطلبات مقفلة بطريقة دفع.</div></div></div>`;
+  } else if (S && D.checked.orders === 0) h += `<div class="case wait calm"><div class="t"><div class="ttl">ما نقدر نحكم على اليوم: ما فيه طلبات مسجّلة</div></div></div>`;
+  else if (S) {
+    const dr = D.drawer || {}, facts = [];
+    if (dr.state === "matched") facts.push("الدرج انعدّ ومطابق");
+    if (!D.noPay && !D.live) facts.push("كل الطلبات المقفلة لها طريقة دفع");
+    if (dr.state === "none" && !D.live) facts.push("الدرج ما كان يُعدّ في هذا اليوم");
+    h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة${D.live ? " إلى الآن" : ""}</div>${facts.length ? `<div class="sub">${facts.join(" · ")}</div>` : ""}</div></div>`;
+  }
 
   // 3 — the month
-  const M = D.month, MM = M.meter;
-  h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName(M.month)} اليومي${M.withApps ? "" : " · المبيعات المباشرة"}</h2>`;
-  if (!MM) h += `<div class="empty">ما فيه أيام مقفلة في الشهر لين ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))}.</div>`;
+  const M = D.month, MM = M && M.meter;
+  h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName((M ? M.month : D.d.slice(0, 7)))} اليومي${M && !M.withApps ? " · المبيعات المباشرة" : ""}</h2>`;
+  if (!M) h += `<div class="empty">تعذّر التحقق من متوسط الشهر الحين.</div>`;
+  else if (!MM) h += `<div class="empty">ما فيه أيام مقفلة في الشهر لين ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))}.</div>`;
   else {
     h += `<div class="line n"><span class="avg">${n(MM.avg)}</span> من ${n(MM.target)} ريال يوميًا · ${MM.left ? `<span class="left">المتبقي ${n(MM.left)}</span>` : `فوق الهدف بـ ${n(MM.over)}`} · <span class="pct">تحقق ${n(MM.pct)}٪</span></div>
       <div class="meter" role="img" aria-label="تحقق ${n(MM.pct)}٪ من الهدف"><i style="width:${MM.fill.toFixed(1)}%"></i></div>
-      <div class="foot n">من ${esc(dshort.format(new Date(M.from + "T12:00:00Z")))} إلى ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))} · ${cnt(M.closed, "يوم مقفل واحد", "يومان مقفلان", "أيام مقفلة", "يومًا مقفلًا")}${M.zero.length ? ` · منها ${n(M.zero.length)} بلا مبيعات` : ""}${M.missing.length ? ` · ${n(M.missing.length)} بلا بيانات ما انحسب` : ""}${M.withApps ? " · مع هنقرستيشن وذا شفز" : " · التطبيقات تنضاف لما تكتمل كشوفها"}</div>`;
+      <div class="foot n">من ${esc(dshort.format(new Date(M.from + "T12:00:00Z")))} إلى ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))} · ${cnt(M.closed, "يوم مقفل واحد", "يومان مقفلان", "أيام مقفلة", "يومًا مقفلًا")}${M.zero.length ? ` · منها ${n(M.zero.length)} بلا مبيعات` : ""}${M.missing.length ? ` · ${n(M.missing.length)} بلا بيانات ما انحسب` : ""}${(M.matchDays || []).length ? ` · ${cnt(M.matchDays.length, "يوم واحد", "يومان", "أيام", "يومًا")} فيه طلبات تحتاج مطابقة، انحسب بالمسلّم بس` : ""}${M.withApps ? " · مع هنقرستيشن وذا شفز" : " · التطبيقات تنضاف لما تكتمل كشوفها"}</div>`;
   }
   if (D.live && D.drawerPending) h += `<div class="pend">اليوم يدخل المتوسط بعد إقفاله · الدرج بانتظار عدّ الإقفال</div>`;
   h += `</section>`;
 
   // 4 — details by question
-  const late = D.late || [];
+  const late = D.late || [], lateUn = D.late == null;
   const Q = [
     ["src", "من وين جت المبيعات؟", D.channels.length ? `${n(D.channels.length)} قنوات` : "", chBody],
     ["peak", "متى كانت الذروة؟", peakOf() ? `الذروة ${peakOf()}` : "", hoursBody],
-    ["late", "وش اللي أخّر الطلبات؟", late.length ? orders(late.length) : "ولا طلب", lateBody],
+    ["late", "وش اللي أخّر الطلبات؟", lateUn ? "تعذّر التحقق" : late.length ? orders(late.length) : "ولا طلب", lateBody],
   ];
   h += `<section class="qs">` + Q.map(([k, t, hint, fn]) => `<div class="q ${openQ === k ? "open" : ""}" data-q="${k}"><button aria-expanded="${openQ === k}" aria-controls="qb-${k}"><span>${t}</span><span class="k n">${hint}</span><span class="ar">⌄</span></button><div class="body" id="qb-${k}">${openQ === k ? fn() : ""}</div></div>`).join("") + `</section>`;
-  h += `<p class="notice">المبيعات شاملة الضريبة، بعد المرتجع وبدون رسوم التوصيل.${S && S.returns ? ` المرتجع المخصوم ${riyal(S.returns)}.` : ""}${S && S.appOrders ? ` طلبات التطبيقات (${n(S.appOrders)}) تنحسب من كشوفها.` : ""}</p>`;
+  h += `<p class="notice">المبيعات = الطلبات المسلّمة، شاملة الضريبة، بعد المرتجع وبدون رسوم التوصيل.${S && S.appOrders ? ` طلبات التطبيقات (${n(S.appOrders)}) تنحسب من كشوفها.` : ""}</p>`;
   $("app").innerHTML = h;
   wire();
   if ($("chart")) drawChart();
@@ -312,27 +337,35 @@ const monthName = m => new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { month: "l
 function peakOf() { const H = data.hours || []; if (!H.length) return ""; const p = H.slice().sort((a, b) => b.sales - a.sales)[0]; return hlabel(p.h); }
 
 function caseBtn(c, i) {
-  const val = c.value == null ? "" : `<span class="val n">${c.unit === "ريال" ? sn(c.value) : n(c.value)}<small>${c.unit === "ريال" ? "ريال" : esc(c.unit)}</small></span>`;
+  const val = c.value == null ? "" : c.unit === "طلب" ? `<span class="val n">${orders(c.value)}</span>` : `<span class="val n">${c.unit === "ريال" ? sn(c.value) : n(c.value)}<small>${c.unit === "ريال" ? "ريال" : esc(c.unit)}</small></span>`;
   return `<button class="case" data-case="${i}"><span class="t"><span class="row1"><span class="ttl">${esc(c.title)}</span>${val}</span><span class="sub n">${toAr(esc(c.sub || ""))}</span></span><span class="chev" aria-hidden="true">‹</span></button>`;
 }
 
 function chBody() {
-  const C = data.channels, A = data.apps, rows = C.map(c => ({ ...c }));
-  if (A.status !== "unread") for (const r of A.rows) if (!r.missing) rows.push({ name: r.platform, orders: r.orders, sales: r.sales, avg: r.orders ? r.sales / r.orders : 0, app: true });
-  if (!rows.length) return `<div class="empty">ما فيه مبيعات لهذا اليوم.</div>`;
-  const max = Math.max(...rows.map(r => r.sales), 1), tot = rows.reduce((s, r) => s + r.sales, 0);
-  return rows.sort((a, b) => b.sales - a.sales).map(r => `<div class="chrow ${r.app ? "app" : ""}"><span class="nm">${esc(r.name)}${r.app ? ` <span style="font-weight:400;color:var(--muted);font-size:12.5px">من الكشف</span>` : ""}</span><span class="sv n">${n(r.sales)} ريال</span>
-    <span class="bar"><i style="width:${100 * r.sales / max}%"></i></span><span class="sm n">${orders(r.orders)} · متوسط ${riyal(r.avg)} · ${n(100 * r.sales / tot)}٪</span></div>`).join("")
+  if (!data.sales) return `<div class="empty">تعذّر التحقق من المبيعات.</div>`;
+  const C = data.channels, A = data.apps, S = data.sales, rows = C.map(c => ({ ...c }));
+  if (A.status !== "unread") for (const r of A.rows) if (!r.missing) rows.push({ name: r.platform, orders: r.orders, sales: r.sales, avg: r.avg, app: true });
+  if (!rows.length && !S.looseReturns) return `<div class="empty">ما فيه مبيعات منفّذة لهذا اليوم.</div>`;
+  const max = Math.max(...rows.map(r => r.sales), 1), tot = rows.reduce((s, r) => s + r.sales, 0) - (S.looseReturns || 0);
+  const info = r => r.orders == null ? "عدد الطلبات غير متوفر · متوسط الفاتورة غير متوفر" : `${orders(r.orders)} · متوسط ${riyal(r.avg)}`;
+  return rows.sort((a, b) => b.sales - a.sales).map(r => `<div class="chrow ${r.app ? "app" : ""}"><span class="nm">${esc(r.name)}${r.app ? ` <span style="font-weight:400;color:var(--muted);font-size:13px">من الكشف</span>` : ""}</span><span class="sv n">${n(r.sales)} ريال</span>
+    <span class="bar"><i style="width:${Math.max(0, 100 * r.sales / max)}%"></i></span><span class="sm n">${info(r)}${r.returns ? ` · بعد مرتجع ${n(r.returns)}` : ""}${tot > 0 ? ` · ${n(100 * r.sales / tot)}٪` : ""}</span></div>`).join("")
+    + (S.looseReturns ? `<div class="chrow adj"><span class="nm">تسوية: مرتجع ما انربط بطلب من اليوم</span><span class="sv n">${sn(-S.looseReturns)} ريال</span><span class="sm">مخصوم من الرقم الكبير، وما يُعرف من أي قناة</span></div>` : "")
+    + `<div class="chrow tot"><span class="nm">المجموع</span><span class="sv n">${n(tot)} ريال</span></div>`
     + (A.status !== "complete" && A.status !== "unread" ? `<p class="notice">${A.rows.filter(r => r.missing).map(r => r.platform).join(" و")}: بانتظار الكشف.</p>` : "");
 }
 function hoursBody() {
   const H = data.hours || [];
-  if (!H.length) return `<div class="empty">ما فيه طلبات لهذا اليوم.</div>`;
+  if (!data.sales) return `<div class="empty">تعذّر التحقق من المبيعات.</div>`;
+  if (!H.length) return `<div class="empty">ما فيه طلبات منفّذة لهذا اليوم.</div>`;
   const max = Math.max(...H.map(x => x.sales), 1), pk = H.slice().sort((a, b) => b.sales - a.sales)[0].h;
-  return `<div class="legend">طول العمود = المبيعات، والرقم داخله = عدد الطلبات. الساعة = وقت تسجيل الطلب.</div><div class="hours">` + H.map(x => `<div class="hr ${x.h === pk ? "peak" : ""}"><span class="h n">${hlabel(x.h)}</span><span class="b"><i style="width:${Math.max(4, 100 * x.sales / max)}%"></i><span class="n">${n(x.orders)}</span></span><span class="v n">${n(x.sales)}</span></div>`).join("") + `</div>`;
+  return `<div class="legend">طول العمود = المبيعات، والرقم داخله = عدد الطلبات. الساعة = وقت تسجيل الطلب.</div><div class="hours">` + H.map(x => `<div class="hr ${x.h === pk ? "peak" : ""}"><span class="h n">${hlabel(x.h)}</span><span class="b"><i style="width:${Math.max(4, 100 * x.sales / max)}%"></i><span class="n">${n(x.orders)}</span></span><span class="v n">${n(x.sales)}</span></div>`).join("") + `</div>`
+    + (data.sales.looseReturns ? `<div class="hr adj"><span class="h">تسوية</span><span class="t">مرتجع ما انربط بساعة</span><span class="v n">${sn(-data.sales.looseReturns)}</span></div>` : "")
+    + `<div class="hr tot"><span class="h">المجموع</span><span></span><span class="v n">${n(data.sales.net)}</span></div>`;
 }
 function lateBody() {
-  const L = data.late || [];
+  if (data.late == null) return `<div class="empty">تعذّر التحقق من التأخير الحين.</div>`;
+  const L = data.late;
   if (!L.length) return `<div class="empty">ما فيه طلبات متأخرة مسجّلة${data.live ? " إلى الآن" : ""}.</div>`;
   return `<div class="legend">التأخير: توصيلنا يُقاس بخروج المندوب قبل الموعد بوقت الطريق، والباقي بجاهزية الطلب على موعده.</div>` + L.map((l, i) => `<div class="late" data-late="${i}"><button aria-expanded="false"><span class="who">#${n(l.num)} ${esc(l.src)} · ${esc(l.type)}</span><span class="m n">${l.live ? "متأخر الحين " : ""}${n(l.m)} د</span>
     <span class="why">${l.stage ? `المرحلة الأطول: ${esc(l.stage)} (${n((l.parts.find(p => p.name === l.stage) || {}).m)} د)` : "المراحل ما انسجّلت كاملة"} · ${l.reason ? `السبب المسجّل: ${esc(l.reason)}` : "لا يوجد سبب مسجّل"}</span></button>

@@ -529,10 +529,10 @@ t("2026-12-04 إدارة الجوال: المتوسط على الأيام الم
   assert.equal(z.closed, 3, "a counted drawer with no sales is a real zero day"); assert.deepEqual(z.zero, ["2026-12-02"]);
   assert.equal(dv.appsFor(apps, "2026-12-01").sales, 550); assert.equal(dv.appsFor(apps, "2026-12-03").status, "pending");
   assert.equal(dv.appsFor([apps[0]], "2026-12-01").sales, null, "one platform alone is not added to the total");
-  const o = [{ status: "done", source: "shop", total: 100, created: 2 }, { status: "done", source: "wa", total: 60, delivery_fee: 10, type: "del", created: 1 },
-    { status: "cancelled", source: "shop", total: 50, created: 3 }, { status: "done", source: "hunger", total: null, created: 4 }];
-  const c = dv.curve(o); assert.equal(c.length, 2); assert.equal(c[1][1], 150, "cumulative, without fees, cancelled and apps");
-  const pre = dv.curve([{ status: "done", source: "wa", total: 50, op_day: "2026-12-03", created: Date.parse("2026-12-02T20:00:00Z"), due: Date.parse("2026-12-03T13:00:00Z") }]);
+  const o = [{ id: 1, num: 1, status: "done", source: "shop", total: 100, created: 2 }, { id: 2, num: 2, status: "done", source: "wa", total: 60, delivery_fee: 10, type: "del", created: 1 },
+    { id: 3, num: 3, status: "cancelled", source: "shop", total: 50, created: 3 }, { id: 4, num: 4, status: "done", source: "hunger", total: null, created: 4 }];
+  const c = dv.ledger(o, []).curve; assert.equal(c.length, 2); assert.equal(c[1][1], 150, "cumulative, without fees, cancelled and apps");
+  const pre = dv.ledger([{ id: 9, status: "done", source: "wa", total: 50, op_day: "2026-12-03", created: Date.parse("2026-12-02T20:00:00Z"), due: Date.parse("2026-12-03T13:00:00Z") }], []).curve;
   assert.equal(pre[0][0], Date.parse("2026-12-03T13:00:00Z"), "an order booked the night before sits at its requested time");
   const R = hm => Date.parse("2026-12-04T" + hm + ":00Z") - 3 * 3600e3; // Riyadh clock
   assert.equal(dv.shiftState(R("10:04"), false), "before", "Friday 10 am with bookings only = before the shift");
@@ -543,6 +543,59 @@ t("2026-12-04 إدارة الجوال: المتوسط على الأيام الم
   assert.deepEqual([mm.avg, mm.target, mm.left, mm.pct], [2327, 3000, 673, 78], "٢٬٣٢٧ من ٣٬٠٠٠ · المتبقي ٦٧٣ · تحقق ٧٨٪");
   assert.ok(Math.abs(mm.fill - 77.57) < 0.01, "the bar matches the share of the target");
   assert.equal(dv.monthMeter(3300).over, 300); assert.equal(dv.monthMeter(3300).fill, 100); assert.equal(dv.monthMeter(null), null);
+});
+t("2026-12-04 إدارة الجوال: تعريف واحد للمبيعات المنفّذة، المرتجع يطابق الرسم والقنوات، والتعذّر ما يطلع صفر", async () => {
+  const dv = await import("../dayview.mjs");
+  const R = (d, hm) => Date.parse(`${d}T${hm}:00Z`) - 3 * 3600e3;
+  // Friday 4 Dec: two bookings worth 240 that stayed open — 0 sold, 240 «تحتاج مطابقة», live or closed alike
+  const fri = [{ id: 1, num: 1, op_day: "2026-12-04", status: "new", source: "shop", type: "pick", total: 135, created: R("2026-12-03", "18:38"), due: R("2026-12-04", "18:00") },
+    { id: 2, num: 2, op_day: "2026-12-04", status: "new", source: "web", type: "pick", total: 105, created: R("2026-12-03", "23:05"), due: R("2026-12-04", "16:30") }];
+  const L = dv.ledger(fri, []); assert.equal(L.net, 0); assert.equal(L.count, 0); assert.equal(L.openValue, 240); assert.equal(L.curve.length, 0);
+  // the month counts the same day the same way
+  const md = dv.monthDays([...fri, { id: 3, num: 3, op_day: "2026-12-03", status: "done", source: "shop", total: 300, created: R("2026-12-03", "16:00") }], [{ op_day: "2026-12-03", order_id: 3, amount: 50 }]);
+  assert.deepEqual(md.find(x => x.d === "2026-12-04"), { d: "2026-12-04", orders: 2, sales: 0, open: 2 }, "open bookings add nothing to the month");
+  assert.equal(md.find(x => x.d === "2026-12-03").sales, 250, "the month takes returns off too");
+  // a day with items of 300 and a return of 50: the big number, the curve's end, the channels and the hours all show 250
+  const day = [{ id: 10, num: 10, op_day: "2026-12-05", status: "done", source: "shop", total: 200, created: R("2026-12-05", "16:10") },
+    { id: 11, num: 11, op_day: "2026-12-05", status: "done", source: "wa", type: "del", delivery_fee: 10, total: 110, created: R("2026-12-05", "19:05") }];
+  for (const [ret, tied] of [[{ order_id: 10, order_num: 10, amount: 50, at: R("2026-12-05", "20:00") }, true], [{ order_id: null, order_num: null, amount: 50, at: R("2026-12-05", "20:00") }, false]]) {
+    const D = dv.ledger(day, [ret]);
+    assert.equal(D.gross, 300); assert.equal(D.returns, 50); assert.equal(D.net, 250); assert.equal(D.avg, 125);
+    assert.equal(D.curve.at(-1)[1], 250, "the curve ends at the big number");
+    const sum = xs => xs.reduce((s, x) => s + x.sales, 0);
+    assert.equal(sum(D.channels) - D.looseReturns, 250, "channels (+ the reconciliation line) = the big number");
+    assert.equal(sum(D.hours) - D.looseReturns, 250, "hours (+ the reconciliation line) = the big number");
+    assert.equal(D.looseReturns, tied ? 0 : 50, tied ? "a return tied to its order comes off its channel" : "an untied return is its own reconciliation line");
+    if (tied) assert.equal(D.channels.find(c => c.key === "shop").sales, 150);
+  }
+  assert.equal(dv.ledger(day, null).returns, null, "returns that could not be read are not zero");
+  // an app statement with an amount and no order count: amount shown, count and average «غير متوفر»
+  const ap = dv.appsFor([{ platform: "هنقرستيشن", from: "2026-12-05", to: "2026-12-05", orders: 0, ordersKnown: false, sales: 410 }, { platform: "ذا شفز", from: "2026-12-05", to: "2026-12-05", orders: 3, ordersKnown: true, sales: 150 }], "2026-12-05");
+  assert.deepEqual([ap.rows[0].sales, ap.rows[0].orders, ap.rows[0].avg], [410, null, null]); assert.equal(ap.rows[1].avg, 50); assert.equal(ap.sales, 560);
+  const dec = await import("../decisions.mjs");
+  assert.equal(dec.parseApps([["", "هنقرستيشن", "", "410", "", "", "", "2026-12-05"]])[0].ordersKnown, false);
+  // dayView end to end on a fake database: a closed Friday with its two bookings still open, and failed reads
+  const mk = fail => ({ query: async (sql, p) => {
+    if (fail && fail.test(sql)) throw new Error("boom");
+    if (/FROM orders WHERE op_day=\$1 AND status NOT IN/.test(sql)) return { rows: p[0] === "2026-12-04" ? fri : [] };
+    if (/FROM orders\s+WHERE op_day BETWEEN/.test(sql)) return { rows: fri };
+    if (/drawer_start/.test(sql)) return { rows: [{ value: { day: "2026-12-01", amount: 2185 } }] };
+    if (/sum\(amount\) FILTER/.test(sql)) return { rows: [{ p: 0, w: 0 }] };
+    return { rows: [] };
+  } });
+  const sat = R("2026-12-05", "11:00");
+  const V = await dv.dayView(mk(), "2026-12-04", [], sat);
+  assert.equal(V.live, false); assert.equal(V.sales.net, 0); assert.equal(V.sales.orders, 0);
+  assert.deepEqual([V.pending.kind, V.pending.value, V.pending.orders], ["match", 240, 2], "«طلبات تحتاج مطابقة» 240");
+  assert.equal(V.total, null); assert.deepEqual(V.unread, []);
+  const F = await dv.dayView(mk(/returns_waste WHERE op_day=\$1/), "2026-12-04", [], sat);
+  assert.ok(F.unread.includes("returns") && F.unread.includes("late") && F.sales.returns === null, "a failed returns read is «تعذّر التحقق», not 0");
+  const G = await dv.dayView(mk(/FROM drawer_counts WHERE op_day=\$1|FROM cash_moves/), "2026-12-04", [], sat);
+  assert.equal(G.drawer.state, "unread", "a failed drawer read is never «مطابق»"); assert.ok(G.unread.includes("drawer"));
+  const H = await dv.dayView(mk(/FROM orders WHERE op_day=\$1 AND status NOT IN/), "2026-12-04", [], sat);
+  assert.equal(H.sales, null, "failed orders read: no «ما فيه مبيعات»"); assert.ok(H.unread.includes("sales"));
+  const M = await dv.dayView(mk(/op_day BETWEEN/), "2026-12-04", null, sat);
+  assert.equal(M.month, null); assert.ok(M.unread.includes("month") && M.unread.includes("apps"));
 });
 t("2026-12-04 صفحة /admin2 تنبني وسكربتها يترجم (تعليق // في نص سطر عطّل الصفحة كلها والاختبارات نجحت)", async () => {
   const fs = await import("node:fs"), vm = await import("node:vm");

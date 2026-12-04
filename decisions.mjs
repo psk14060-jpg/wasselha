@@ -18,7 +18,7 @@ export function parseApps(rows) {
     const m = String(r[7] ?? "").match(/(\d{4}-\d\d-\d\d)(?:\s*إلى\s*(\d{4}-\d\d-\d\d))?/);
     const sales = num(r[3]);
     if (!m || sales == null || !PLATFORMS.includes(String(r[1] || "").trim())) continue;
-    out.push({ platform: String(r[1]).trim(), from: m[1], to: m[2] || m[1], orders: num(r[2]) || 0, sales });
+    out.push({ platform: String(r[1]).trim(), from: m[1], to: m[2] || m[1], orders: num(r[2]) || 0, ordersKnown: num(r[2]) != null, sales }); // ordersKnown: a statement with an amount and no count (/admin2 shows «غير متوفر»)
   }
   return out;
 }

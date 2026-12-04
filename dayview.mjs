@@ -1,11 +1,14 @@
-// «إدارة مينيقيش» للجوال (Hassan 2026-12-04, preview at /admin2): one operating day, any day the board holds.
-// Same definitions as «الملخص_التنفيذي»: direct sales include VAT, after returns, without delivery fees and without the apps;
-// the apps join only when their statement for that day is in «مبيعات_التطبيقات». Facts only: a case says what is recorded,
-// a cause shows only when it was written down, and nobody is blamed without a recorded reason.
-import { collectDays, addDays, opDayOf } from "./dash.mjs";
+// «إدارة مينيقيش» للجوال (Hassan 2026-12-04, /admin2): one operating day, any day the board holds.
+// One definition of a sale, live or closed (Hassan 2026-12-04, 3rd brief): a direct order counts only once it is «تم» (handed over),
+// with VAT, without the delivery fee, minus the returns recorded that day. Bookings and orders still open sit apart: during the shift
+// as «حجوزات وطلبات مفتوحة», after it as «طلبات تحتاج مطابقة» — never in the sales, the curve, the channels, the average or the month.
+// The apps join only when every platform's statement for that day is in «مبيعات_التطبيقات».
+// A read that failed is never shown as zero or as «مطابق»: every section knows whether it was read (unread → «تعذّر التحقق»).
+// Facts only: a case says what is recorded, a cause shows only when it was written down, and nobody is blamed without a recorded reason.
+import { addDays, opDayOf } from "./dash.mjs";
 import { feeOf } from "./weeksales.mjs";
 import { drawerDetail, START as DRAWER_START } from "./drawer.mjs";
-import { dayPicture } from "./today.mjs";
+import { picture } from "./today.mjs";
 import { PLATFORMS } from "./decisions.mjs";
 
 const APPS = ["hunger", "keeta", "ninja", "chefz"];
@@ -34,71 +37,116 @@ const hhmm = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11
 const mins = ms => Math.round(ms / 60e3);
 // an order booked before its operating day (e.g. the night before) counts on the shift at its requested time, not when it was typed
 const tOf = o => { const c = Number(o.created), start = Date.parse(o.op_day + "T03:00:00Z"); return o.op_day && c < start && o.due ? Number(o.due) : c; };
+const net = o => r2(Math.max(0, Number(o.total) - feeOf(o)));
+const isDirect = o => LIVE.includes(o.status) && !APPS.includes(o.source) && o.total != null;
 
-// pure (tested): the cumulative curve of direct sales over the shift, from each order's time
-export function curve(orders) {
-  const pts = []; let s = 0;
-  for (const o of orders.filter(o => LIVE.includes(o.status) && !APPS.includes(o.source) && o.total != null).sort((a, b) => tOf(a) - tOf(b))) {
-    s += Math.max(0, Number(o.total) - feeOf(o)); pts.push([tOf(o), r2(s)]);
-  }
-  return pts;
-}
-// pure (tested): channels and hours
-export function split(orders) {
+// pure (tested): one day's sales under the one definition. returns = rows of returns_waste kind 'return' (null = could not be read).
+// A return tied to a sold order of the day comes off that order's channel and hour; one that can't be tied shows as its own
+// reconciliation line, so the channels and the hours always add up to the big number. The curve takes each return off at its time.
+export function ledger(orders, returns) {
+  const direct = orders.filter(isDirect);
+  const sold = direct.filter(o => o.status === "done"), open = direct.filter(o => o.status !== "done");
+  const byId = new Map(sold.map(o => [String(o.id), o])), byNum = new Map(sold.map(o => [Number(o.num), o]));
+  const tie = r => (r.order_id != null ? byId.get(String(r.order_id)) : r.order_num != null ? byNum.get(Number(r.order_num)) : null) || null;
+  const rets = (returns || []).map(r => ({ amount: r2(Number(r.amount) || 0), at: Number(r.at) || null, order: tie(r), num: r.order_num ?? null, reason: r.reason || "" }));
+  const gross = r2(sold.reduce((s, o) => s + net(o), 0)), ret = r2(rets.reduce((s, r) => s + r.amount, 0));
+  const loose = r2(rets.filter(r => !r.order).reduce((s, r) => s + r.amount, 0));
   const ch = {}, hr = {};
-  for (const o of orders) {
-    if (!LIVE.includes(o.status) || APPS.includes(o.source) || o.total == null) continue;
-    const v = Math.max(0, Number(o.total) - feeOf(o));
-    const c = ch[o.source] ||= { name: SRC[o.source] || o.source, orders: 0, sales: 0 }; c.orders++; c.sales += v;
-    const h = hourOf(tOf(o)), x = hr[h] ||= { h, orders: 0, sales: 0 }; x.orders++; x.sales += v;
+  for (const o of sold) {
+    const c = ch[o.source] ||= { key: o.source, name: SRC[o.source] || o.source, orders: 0, gross: 0, returns: 0 }; c.orders++; c.gross += net(o);
+    const h = hourOf(tOf(o)), x = hr[h] ||= { h, orders: 0, gross: 0, returns: 0 }; x.orders++; x.gross += net(o);
   }
-  const chs = Object.values(ch).map(c => ({ ...c, sales: r2(c.sales), avg: r2(c.sales / c.orders) })).sort((a, b) => b.sales - a.sales);
-  const hrs = Object.values(hr).map(x => ({ ...x, sales: r2(x.sales) })).sort((a, b) => ((a.h + 18) % 24) - ((b.h + 18) % 24)); // the shift starts in the afternoon and runs past midnight
-  return { channels: chs, hours: hrs };
+  for (const r of rets) if (r.order) { ch[r.order.source].returns += r.amount; hr[hourOf(tOf(r.order))].returns += r.amount; }
+  const fin = x => ({ ...x, gross: r2(x.gross), returns: r2(x.returns), sales: r2(x.gross - x.returns), avg: x.orders ? r2((x.gross - x.returns) / x.orders) : 0 });
+  const channels = Object.values(ch).map(fin).sort((a, b) => b.sales - a.sales);
+  const hours = Object.values(hr).map(fin).sort((a, b) => ((a.h + 18) % 24) - ((b.h + 18) % 24)); // the shift starts in the afternoon and runs past midnight
+  // the curve: + each sale at its time, − each return at its time (a return without a time goes at the end), so its last point = the big number
+  const t1 = sold.length ? Math.max(...sold.map(tOf)) : 0;
+  const steps = [...sold.map(o => [tOf(o), net(o)]), ...rets.map(r => [r.at || t1, -r.amount])].sort((a, b) => a[0] - b[0]);
+  const curve = []; let s = 0; for (const [t, v] of steps) { s += v; curve.push([t, r2(s)]); }
+  return { sold, open, gross, returns: returns == null ? null : ret, net: r2(gross - ret), count: sold.length, avg: sold.length ? r2((gross - ret) / sold.length) : null,
+    looseReturns: loose, retList: rets.map(r => ({ amount: r.amount, num: r.num, at: r.at, tied: !!r.order, reason: r.reason })),
+    openValue: r2(open.reduce((t, o) => t + net(o), 0)), channels, hours, curve, appOrders: orders.filter(o => LIVE.includes(o.status) && APPS.includes(o.source)).length };
 }
-// pure (tested): the apps for one day — only when every platform's statement covers it
+// pure (tested): the apps for one day — only when every platform's statement covers it. A statement with an amount and no order count
+// keeps the amount; its count and average are «غير متوفر» (null), never 0.
 export function appsFor(apps, d) {
   if (!apps) return { status: "unread", rows: [] };
-  const rows = PLATFORMS.map(p => { const r = apps.filter(a => a.platform === p && a.from === d && a.to === d); return r.length ? { platform: p, orders: r.reduce((s, a) => s + (a.orders || 0), 0), sales: r2(r.reduce((s, a) => s + a.sales, 0)) } : { platform: p, missing: true }; });
+  const rows = PLATFORMS.map(p => {
+    const r = apps.filter(a => a.platform === p && a.from === d && a.to === d);
+    if (!r.length) return { platform: p, missing: true };
+    const known = r.every(a => a.ordersKnown !== false && a.orders != null && Number(a.orders) > 0);
+    const sales = r2(r.reduce((s, a) => s + a.sales, 0)), orders = known ? r.reduce((s, a) => s + Number(a.orders), 0) : null;
+    return { platform: p, orders, sales, avg: orders ? r2(sales / orders) : null };
+  });
   const done = rows.every(r => !r.missing);
   return { status: done ? "complete" : rows.some(r => !r.missing) ? "partial" : "pending", rows, sales: done ? r2(rows.reduce((s, r) => s + r.sales, 0)) : null };
 }
-// pure (tested): the month's daily average on closed days. A day with orders counts; a day with nothing recorded is «ناقص» and left out;
-// a closed day the drawer was counted with no sales is a real zero. The apps join only when every closed day has its statements.
+// pure (tested): the month's daily average on closed days. days = [{d, orders, sales}] with sales under the one definition (handed-over
+// orders minus returns). A day with orders counts; a day with nothing recorded is «ناقص» and left out; a closed day the drawer was
+// counted with no sales is a real zero. The apps join only when every closed day has its statements.
 export function monthAvg(days, apps, counted, upTo) {
   const m0 = upTo.slice(0, 8) + "01", list = [];
   for (let d = m0 < FIRST_DAY ? FIRST_DAY : m0; d <= upTo; d = addDays(d, 1)) {
     const x = days.find(y => y.d === d), a = appsFor(apps, d);
     const kind = x && (x.orders || x.sales) ? "day" : counted.has(d) ? "zero" : "missing";
-    list.push({ d, kind, direct: x ? Number(x.sales) || 0 : 0, apps: a.sales });
+    list.push({ d, kind, direct: x ? Number(x.sales) || 0 : 0, apps: a.sales, open: x ? x.open || 0 : 0 });
   }
   const used = list.filter(x => x.kind !== "missing"), withApps = used.length > 0 && used.every(x => x.apps != null);
   const sum = used.reduce((s, x) => s + x.direct + (withApps ? x.apps : 0), 0);
   const avg = used.length ? r2(sum / used.length) : null;
   return { month: m0.slice(0, 7), from: used[0] ? used[0].d : null, to: upTo, closed: used.length, missing: list.filter(x => x.kind === "missing").map(x => x.d),
     zero: list.filter(x => x.kind === "zero").map(x => x.d), withApps, avg, target: TARGET, gap: avg == null ? null : r2(avg - TARGET),
-    appsDays: list.filter(x => x.apps != null).length };
+    appsDays: list.filter(x => x.apps != null).length, matchDays: used.filter(x => x.open).map(x => x.d) };
+}
+// pure (tested): the month's days from raw orders and returns, through the same ledger as the day itself
+export function monthDays(orders, returns) {
+  const byDay = new Map();
+  const at = k => { if (!byDay.has(k)) byDay.set(k, { o: [], r: [] }); return byDay.get(k); };
+  for (const o of orders) at(o.op_day).o.push(o);
+  for (const r of returns) at(r.op_day).r.push(r);
+  return [...byDay].map(([d, x]) => { const L = ledger(x.o, x.r); return { d, orders: x.o.filter(o => LIVE.includes(o.status)).length, sales: L.net, open: L.open.length }; });
 }
 
 export async function dayView(pool, d, apps, now = Date.now()) {
   const today = opDayOf(now);
   if (!/^\d{4}-\d\d-\d\d$/.test(d) || d > today || d < FIRST_DAY) d = today;
   const live = d === today;
-  const q = (sql, p) => pool.query(sql, p).then(r => r.rows).catch(() => []);
+  const unread = new Set(); // sections whose data could not be read: shown as «تعذّر التحقق», never as zero
+  const q = (part, sql, p) => pool.query(sql, p).then(r => r.rows).catch(e => { unread.add(part); console.log(`dayview: ${part}: ${e.message}`); return null; });
   const upTo = live ? addDays(today, -1) : d;
-  const m0 = (upTo < d ? upTo : d).slice(0, 8) + "01";
-  const days = await collectDays(pool, m0 < FIRST_DAY ? FIRST_DAY : m0, d);
-  const x = days.find(y => y.d === d);
-  const orders = await q(`SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due, travel_min, note, pay, cancel_reason
+  const m0 = (upTo < d ? upTo : d).slice(0, 8) + "01", mFrom = m0 < FIRST_DAY ? FIRST_DAY : m0;
+
+  const orders = await q("sales", `SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due, travel_min, note, pay, cancel_reason, items
     FROM orders WHERE op_day=$1 AND status NOT IN ('pending','dismissed') ORDER BY created`, [d]);
-  const counted = new Set((await q("SELECT op_day::text AS d FROM drawer_counts WHERE op_day BETWEEN $1 AND $2", [m0, upTo])).map(r => r.d));
-  const lastAt = orders.reduce((m, o) => Math.max(m, Number(o.created) || 0), 0);
+  const rw = await q("returns", "SELECT kind, order_id, order_num, amount, reason, at FROM returns_waste WHERE op_day=$1", [d]);
+  const returns = rw && rw.filter(r => r.kind === "return");
+  if (!apps) unread.add("apps");
+  const L = orders ? ledger(orders, returns) : null;
+
+  // the month, by the same definition (until yesterday while the shift runs)
+  const mo = await q("month", `SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due FROM orders
+    WHERE op_day BETWEEN $1 AND $2 AND status NOT IN ('pending','dismissed')`, [mFrom, upTo]);
+  const mr = await q("month", "SELECT op_day::text AS op_day, order_id, order_num, amount, at FROM returns_waste WHERE kind='return' AND op_day BETWEEN $1 AND $2", [mFrom, upTo]);
+  const mc = await q("month", "SELECT op_day::text AS d FROM drawer_counts WHERE op_day BETWEEN $1 AND $2", [mFrom, upTo]);
+  const month = mo && mr && mc ? monthAvg(monthDays(mo, mr), apps, new Set(mc.map(r => r.d)), upTo < m0 ? m0 : upTo) : null;
+
+  // the drawer: «مطابق» only with a real count and a computed difference of zero
+  let dr = null, cnt = null, drawer = { state: "none" };
+  if (d >= DRAWER_START.day) {
+    dr = await drawerDetail(pool, d).catch(e => { unread.add("drawer"); console.log("dayview: drawer: " + e.message); return null; });
+    const c = await q("drawer", "SELECT amount, at, by_name, prev FROM drawer_counts WHERE op_day=$1", [d]);
+    cnt = c && c[0];
+    if (unread.has("drawer") || !dr) drawer = { state: "unread" };
+    else if (!dr.started) drawer = { state: "none" };
+    else if (dr.count == null || dr.diff == null) drawer = { state: "pending", expected: dr.expected };
+    else drawer = { state: Math.abs(dr.diff) < 0.5 ? "matched" : "diff", count: dr.count, expected: dr.expected, diff: dr.diff };
+  }
+  const lastAt = orders ? orders.reduce((m, o) => Math.max(m, Number(o.created) || 0), 0) : 0;
 
   // the cases, most important first
   const cases = [];
-  const dr = d >= DRAWER_START.day ? await drawerDetail(pool, d).catch(() => null) : null;
-  const cnt = d >= DRAWER_START.day ? (await q("SELECT amount, at, by_name, prev FROM drawer_counts WHERE op_day=$1", [d]))[0] : null;
-  if (dr && dr.started && dr.count != null && Math.abs(dr.diff) >= 1) cases.push({
+  if (drawer.state === "diff") cases.push({
     id: "drawer", weight: 1000 + Math.abs(dr.diff), kind: "observation", owner: "الكاشير · الدرج",
     title: "فرق الدرج", value: dr.diff, unit: "ريال", sub: `المعدود ${Math.round(dr.count)} ريال · المتوقع ${Math.round(dr.expected)} ريال`,
     detail: { base: dr.base, cash: dr.cash, card: (dr.tot || {})["شبكة"], transfer: (dr.tot || {})["تحويل"], purchases: dr.purchases, withdrawals: dr.withdrawals,
@@ -106,54 +154,52 @@ export async function dayView(pool, d, apps, now = Date.now()) {
       noPay: (dr.ops || []).filter(o => o.kind === "sale" && o.pay === "بدون").map(o => ({ num: o.num, amount: o.amount })),
       outs: (dr.ops || []).filter(o => o.kind !== "sale").map(o => ({ at: o.at, kind: o.kind, label: o.label, by: o.by, amount: o.amount })) },
     note: "الفرق مسجّل في العدّ، وسببه غير مكتوب. ما يُنسب لأحد قبل ما يتسجّل السبب." });
-  if (dr && dr.started && dr.count == null && !live) cases.push({ id: "nocount", weight: 900, kind: "observation", owner: "الكاشير · الدرج", title: "الدرج ما انعدّ", sub: `المتوقع ${Math.round(dr.expected)} ريال`, note: "ما فيه عدّ ليلي مسجّل لهذا اليوم." });
-  const noPay = orders.filter(o => o.status === "done" && !APPS.includes(o.source) && o.total != null && !o.pay);
+  if (drawer.state === "pending" && !live) cases.push({ id: "nocount", weight: 900, kind: "observation", owner: "الكاشير · الدرج", title: "الدرج ما انعدّ", sub: `المتوقع ${Math.round(dr.expected)} ريال`, note: "ما فيه عدّ ليلي مسجّل لهذا اليوم." });
+  const noPay = orders ? orders.filter(o => o.status === "done" && !APPS.includes(o.source) && o.total != null && !o.pay) : [];
   if (noPay.length) cases.push({ id: "nopay", weight: 600 + noPay.length, kind: "observation", owner: "الكاشير", title: "طلبات انقفلت بدون طريقة دفع", value: noPay.length, unit: "طلب",
     sub: noPay.slice(0, 6).map(o => `#${o.num}`).join(" · "), list: noPay.map(o => ({ num: o.num, src: SRC[o.source] || o.source, amount: r2(o.total) })), note: "ما يُعرف هل انحسبت كاش أو شبكة، فتأثّر حساب الدرج." });
-  const stuck = orders.filter(o => ["new", "prep", "ready", "out"].includes(o.status) && !APPS.includes(o.source) && (!live || now - Number(o.due) > 2 * 3600e3));
-  if (stuck.length) cases.push({ id: "open", weight: 500 + stuck.length, kind: "observation", owner: "المطبخ · اللوحة", title: "طلبات ما انقفلت", value: stuck.length, unit: "طلب",
+  const stuck = live && L ? L.open.filter(o => now - Number(o.due) > 2 * 3600e3) : [];
+  if (stuck.length) cases.push({ id: "open", weight: 500 + stuck.length, kind: "observation", owner: "المطبخ · اللوحة", title: "طلبات ما انقفلت بعد موعدها بساعتين", value: stuck.length, unit: "طلب",
     sub: stuck.slice(0, 6).map(o => `#${o.num}`).join(" · "), list: stuck.map(o => ({ num: o.num, src: SRC[o.source] || o.source, status: o.status, due: hhmm(o.due) })), note: "تحتاج «تم» أو إلغاء بسبب." });
 
-  // late orders, each once, with its stages inside
-  const ids = orders.map(o => o.id);
-  const ev = ids.length ? await q("SELECT order_id, kind, to_status, at, items FROM order_events WHERE order_id = ANY($1) ORDER BY at", [ids]) : [];
-  const pic = await dayPicture(pool, d, [], now).catch(() => null);
-  const late = (pic ? pic.late : []).map(l => {
-    const o = orders.find(y => y.num === l.num); if (!o) return null;
-    const st = ev.filter(e => String(e.order_id) === String(o.id) && e.kind === "status");
-    const at = s => { const e = st.find(y => y.to_status === s); return e ? Number(e.at) : null; };
-    const ourDel = o.type === "del" && !APPS.includes(o.source);
-    const c = Number(o.created), p = at("prep"), r = at("ready"), out = at("out"), done = at("done");
-    const parts = [["انتظار قبل التحضير", c, p], ["التحضير", p, r], ...(ourDel ? [["انتظار المندوب", r, out]] : [])].filter(([, a, b]) => a && b && b > a).map(([n, a, b]) => ({ name: n, m: mins(b - a) }));
-    const longest = parts.slice().sort((a, b) => b.m - a.m)[0];
-    const reason = /⚠\s*ناقص/.test(o.note || "") ? "ناقصه معلومة في الطلب" : o.created && Number(o.due) - (ourDel ? (Number(o.travel_min) || 15) * 60e3 : 0) - c < 20 * 60e3 ? "موعده كان قريب من دخوله" : null;
-    return { num: o.num, src: SRC[o.source] || o.source, m: l.m, live: /الحين/.test(l.text), type: ourDel ? "توصيل" : o.type === "del" ? "توصيل تطبيق" : "استلام",
-      stage: longest ? longest.name : null, reason, steps: [["دخل", c], ["بدأ التحضير", p], ["جهز", r], ...(ourDel ? [["خرج", out]] : []), ["انقفل", done]].map(([n, t]) => ({ n, t: hhmm(t) })),
-      due: hhmm(o.due), goal: ourDel ? `يخرج قبل الموعد بـ ${Number(o.travel_min) || 15} د` : "يجهز على الموعد", parts };
-  }).filter(Boolean).sort((a, b) => b.m - a.m);
+  // late orders, each once, with its stages inside (the same rule as «الملخص_التنفيذي», from picture())
+  const ids = orders ? orders.map(o => o.id) : [];
+  const ev = ids.length ? await q("late", "SELECT order_id, kind, to_status, at, items FROM order_events WHERE order_id = ANY($1) ORDER BY at", [ids]) : orders ? [] : null;
+  let late = null;
+  if (orders && ev && rw) {
+    const pic = picture(orders, ev, rw, [], now);
+    late = pic.late.map(l => {
+      const o = orders.find(y => y.num === l.num); if (!o) return null;
+      const st = ev.filter(e => String(e.order_id) === String(o.id) && e.kind === "status");
+      const at = s => { const e = st.find(y => y.to_status === s); return e ? Number(e.at) : null; };
+      const ourDel = o.type === "del" && !APPS.includes(o.source);
+      const c = Number(o.created), p = at("prep"), r = at("ready"), out = at("out"), done = at("done");
+      const parts = [["انتظار قبل التحضير", c, p], ["التحضير", p, r], ...(ourDel ? [["انتظار المندوب", r, out]] : [])].filter(([, a, b]) => a && b && b > a).map(([n, a, b]) => ({ name: n, m: mins(b - a) }));
+      const longest = parts.slice().sort((a, b) => b.m - a.m)[0];
+      const reason = /⚠\s*ناقص/.test(o.note || "") ? "ناقصه معلومة في الطلب" : o.created && Number(o.due) - (ourDel ? (Number(o.travel_min) || 15) * 60e3 : 0) - c < 20 * 60e3 ? "موعده كان قريب من دخوله" : null;
+      return { num: o.num, src: SRC[o.source] || o.source, m: l.m, live: /الحين/.test(l.text), type: ourDel ? "توصيل" : o.type === "del" ? "توصيل تطبيق" : "استلام",
+        stage: longest ? longest.name : null, reason, steps: [["دخل", c], ["بدأ التحضير", p], ["جهز", r], ...(ourDel ? [["خرج", out]] : []), ["انقفل", done]].map(([n, t]) => ({ n, t: hhmm(t) })),
+        due: hhmm(o.due), goal: ourDel ? `يخرج قبل الموعد بـ ${Number(o.travel_min) || 15} د` : "يجهز على الموعد", parts };
+    }).filter(l => l && (live || !l.live)).sort((a, b) => b.m - a.m); // a closed day's open orders sit under «تحتاج مطابقة», not «متأخر الحين»
+  } else unread.add("late");
 
   const a = appsFor(apps, d);
-  // today: what was sold (closed «تم») apart from what is booked or still open; a closed day counts every live order as before
-  const net = o => r2(Math.max(0, Number(o.total) - feeOf(o)));
-  const direct = orders.filter(o => LIVE.includes(o.status) && !APPS.includes(o.source) && o.total != null);
-  const done = direct.filter(o => o.status === "done"), open = direct.filter(o => o.status !== "done");
-  const ret = Number(x && x.returns) || 0;
-  const shift = live ? shiftState(now, done.length > 0) : "closed";
+  const shift = live ? shiftState(now, !!(L && L.count)) : "closed";
   const brief = o => ({ num: o.num, src: SRC[o.source] || o.source, status: o.status, t: tOf(o), due: Number(o.due) || null, value: net(o) });
-  const executed = live ? { sales: r2(done.reduce((t, o) => t + net(o), 0) - ret), orders: done.length } : null;
-  const booked = live ? { value: r2(open.reduce((t, o) => t + net(o), 0)), orders: open.length, list: open.map(brief).sort((p2, q2) => (p2.due || 0) - (q2.due || 0)) } : null;
-  const shown = live ? done : direct;
-  const drawerPending = !!(dr && dr.started && dr.count == null);
-  const s = split(live ? done : orders); // today: channels and hours of what was sold, not of bookings
-  const month = monthAvg(days, apps, counted, upTo < m0 ? m0 : upTo);
+  // open orders: bookings while the shift runs; once it ended, orders that need reconciling — never sales
+  const openList = L ? L.open.map(brief).sort((p2, q2) => (p2.due || 0) - (q2.due || 0)) : [];
+  const pending = L && L.open.length ? { kind: live && shift !== "ended" ? "booked" : "match", value: L.openValue, orders: L.open.length, list: openList } : null;
   return {
-    d, today, live, at: now, lastAt: lastAt || null,
-    sales: x ? { direct: Number(x.sales) || 0, priced: Number(x.priced) || 0, avg: x.priced ? r2(x.sales / x.priced) : 0, returns: Number(x.returns) || 0, appOrders: Number(x.apps) || 0, cancelled: Number(x.cancelled) || 0 } : null,
-    apps: a, total: a.sales != null && x ? r2(Number(x.sales) + a.sales) : null,
-    shift, hours0: HOURS, executed, booked, drawerPending, curveBasis: "وقت تسجيل الطلب (والمحجوز من يوم قبل على موعده)",
-    sold: shown.length <= 4 ? shown.map(brief).sort((p2, q2) => p2.t - q2.t) : null,
-    curve: curve(live ? done : orders), cases: cases.sort((p, q2) => q2.weight - p.weight),
-    month: { ...month, meter: monthMeter(month.avg) }, channels: s.channels, hours: s.hours, late,
-    checked: { orders: orders.length, drawer: !!(dr && dr.started), appsRead: !!apps },
+    d, today, live, at: now, lastAt: lastAt || null, shift, hours0: HOURS,
+    unread: [...unread],
+    sales: L ? { net: L.net, gross: L.gross, returns: L.returns, orders: L.count, avg: L.avg, looseReturns: L.looseReturns, retList: L.retList, appOrders: L.appOrders } : null,
+    apps: a, total: a.sales != null && L && L.returns != null ? r2(L.net + a.sales) : null,
+    pending, drawer, drawerPending: drawer.state === "pending",
+    curveBasis: "وقت تسجيل الطلب (والمحجوز من يوم قبل على موعده)",
+    sold: L && L.count && L.count <= 4 ? L.sold.map(brief).sort((p2, q2) => p2.t - q2.t) : null,
+    curve: L ? L.curve : [], cases: cases.sort((p, q2) => q2.weight - p.weight), noPay: noPay.length,
+    month: month ? { ...month, meter: monthMeter(month.avg) } : null,
+    channels: L ? L.channels : [], hours: L ? L.hours : [], late,
+    checked: { orders: orders ? orders.length : null, drawer: drawer.state !== "unread" && drawer.state !== "none", appsRead: !!apps },
   };
 }
