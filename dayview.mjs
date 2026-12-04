@@ -17,12 +17,14 @@ const r2 = x => Math.round(Number(x) * 100) / 100;
 const hourOf = ms => (new Date(Number(ms) + 3 * 3600e3).getUTCHours());
 const hhmm = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16) : null;
 const mins = ms => Math.round(ms / 60e3);
+// an order booked before its operating day (e.g. the night before) counts on the shift at its requested time, not when it was typed
+const tOf = o => { const c = Number(o.created), start = Date.parse(o.op_day + "T03:00:00Z"); return o.op_day && c < start && o.due ? Number(o.due) : c; };
 
 // pure (tested): the cumulative curve of direct sales over the shift, from each order's time
 export function curve(orders) {
   const pts = []; let s = 0;
-  for (const o of orders.filter(o => LIVE.includes(o.status) && !APPS.includes(o.source) && o.total != null).sort((a, b) => Number(a.created) - Number(b.created))) {
-    s += Math.max(0, Number(o.total) - feeOf(o)); pts.push([Number(o.created), r2(s)]);
+  for (const o of orders.filter(o => LIVE.includes(o.status) && !APPS.includes(o.source) && o.total != null).sort((a, b) => tOf(a) - tOf(b))) {
+    s += Math.max(0, Number(o.total) - feeOf(o)); pts.push([tOf(o), r2(s)]);
   }
   return pts;
 }
@@ -33,7 +35,7 @@ export function split(orders) {
     if (!LIVE.includes(o.status) || APPS.includes(o.source) || o.total == null) continue;
     const v = Math.max(0, Number(o.total) - feeOf(o));
     const c = ch[o.source] ||= { name: SRC[o.source] || o.source, orders: 0, sales: 0 }; c.orders++; c.sales += v;
-    const h = hourOf(o.created), x = hr[h] ||= { h, orders: 0, sales: 0 }; x.orders++; x.sales += v;
+    const h = hourOf(tOf(o)), x = hr[h] ||= { h, orders: 0, sales: 0 }; x.orders++; x.sales += v;
   }
   const chs = Object.values(ch).map(c => ({ ...c, sales: r2(c.sales), avg: r2(c.sales / c.orders) })).sort((a, b) => b.sales - a.sales);
   const hrs = Object.values(hr).map(x => ({ ...x, sales: r2(x.sales) })).sort((a, b) => ((a.h + 18) % 24) - ((b.h + 18) % 24)); // the shift starts in the afternoon and runs past midnight
@@ -72,7 +74,7 @@ export async function dayView(pool, d, apps, now = Date.now()) {
   const m0 = (upTo < d ? upTo : d).slice(0, 8) + "01";
   const days = await collectDays(pool, m0 < FIRST_DAY ? FIRST_DAY : m0, d);
   const x = days.find(y => y.d === d);
-  const orders = await q(`SELECT id, num, source, type, status, total, delivery_fee, created, due, travel_min, note, pay, cancel_reason
+  const orders = await q(`SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due, travel_min, note, pay, cancel_reason
     FROM orders WHERE op_day=$1 AND status NOT IN ('pending','dismissed') ORDER BY created`, [d]);
   const counted = new Set((await q("SELECT op_day::text AS d FROM drawer_counts WHERE op_day BETWEEN $1 AND $2", [m0, upTo])).map(r => r.d));
   const lastAt = orders.reduce((m, o) => Math.max(m, Number(o.created) || 0), 0);

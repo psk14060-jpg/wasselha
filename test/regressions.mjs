@@ -532,6 +532,8 @@ t("2026-12-04 إدارة الجوال: المتوسط على الأيام الم
   const o = [{ status: "done", source: "shop", total: 100, created: 2 }, { status: "done", source: "wa", total: 60, delivery_fee: 10, type: "del", created: 1 },
     { status: "cancelled", source: "shop", total: 50, created: 3 }, { status: "done", source: "hunger", total: null, created: 4 }];
   const c = dv.curve(o); assert.equal(c.length, 2); assert.equal(c[1][1], 150, "cumulative, without fees, cancelled and apps");
+  const pre = dv.curve([{ status: "done", source: "wa", total: 50, op_day: "2026-12-03", created: Date.parse("2026-12-02T20:00:00Z"), due: Date.parse("2026-12-03T13:00:00Z") }]);
+  assert.equal(pre[0][0], Date.parse("2026-12-03T13:00:00Z"), "an order booked the night before sits at its requested time");
 });
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);
