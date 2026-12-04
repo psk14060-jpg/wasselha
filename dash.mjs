@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { execRow, HEADERS } from "./execsummary.mjs";
 import { keyOf } from "./blacklist.mjs";
 import { read } from "./sheets.mjs";
-import { drawerOf, START as DRAWER_START } from "./drawer.mjs";
+import { drawerOf, drawerDetail, START as DRAWER_START } from "./drawer.mjs";
 import { dayPicture } from "./today.mjs";
 import { weekFigures, weekCustomers } from "./reports.mjs";
 import { getMenu } from "./menu.mjs";
@@ -173,7 +173,7 @@ export async function adminData(pool, now = Date.now()) {
       // the daily report (Hassan 2026-12-02: «بنفس ستايل التقارير في لوحة المطبخ لكن تقارير يومية»): the weekly report's figures for one day
       const rep = async d => ({ ...(await weekFigures(pool, d, addDays(d, 1), products)), cust: await weekCustomers(pool, d, addDays(d, 1)).catch(() => null) });
       const one = async (d, ref) => ({ ...(await dayPicture(pool, d, products, now)), sales: dayOf(d), ref, rep: await rep(d).catch(e => { console.log("dayrep: " + e.message); return null; }),
-        drawer: d >= DRAWER_START.day ? await drawerOf(pool, d).catch(() => null) : null });
+        drawer: d >= DRAWER_START.day ? await drawerDetail(pool, d).catch(e => { console.log("drawer: " + e.message); return null; }) : null });
       return { today: await one(today, null), yest: await one(yest, dayOf(addDays(today, -8))) };
     })().catch(e => { console.log("pics: " + e.message); return null; }),
     dayLastWeekSoFar: await collectDays(pool, addDays(today, -7), addDays(today, -7), now - 7 * 864e5).then(r => r[0] ? { d: r[0].d, sales: r[0].sales, priced: r[0].priced } : null).catch(() => null),

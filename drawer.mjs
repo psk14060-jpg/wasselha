@@ -93,3 +93,23 @@ export async function drawerCols(pool, day) {
   return d ? [d.withdrawals, d.expected, d.count ?? "", d.diff ?? ""] : ["", "", "", ""];
 }
 
+// the whole cashier drawer for /admin (Hassan 2026-12-04: «يظهر درج الكاشير كاملًا، عمليات بيع الشبكة والكاش»):
+// every direct sale with its payment way, every purchase paid from the drawer and every withdrawal, in time order, plus the totals.
+// App orders are paid to the app, not the drawer, so they stay out. Card and transfer don't touch the drawer cash but are listed with it.
+const SRC = { shop: "المحل", call: "اتصال", wa: "واتساب", web: "الموقع" };
+const PAY = { cash: "كاش", card: "شبكة", transfer: "تحويل" };
+export async function drawerDetail(pool, day) {
+  const d = await drawerOf(pool, day);
+  const { rows: orders } = await pool.query(`SELECT num, source, status, total, pay, created FROM orders WHERE op_day=$1 AND status IN ('new','prep','ready','out','done')
+    AND source NOT IN ('chefz','hunger','keeta','ninja') AND total IS NOT NULL ORDER BY created`, [day]);
+  const { rows: mv } = await pool.query("SELECT type, label, amount, at, by_name, reason FROM cash_moves WHERE op_day=$1 AND type IN ('purchase','withdraw') ORDER BY at", [day]);
+  const ops = [
+    ...orders.map(o => ({ at: Number(o.created), kind: "sale", num: o.num, src: SRC[o.source] || o.source, pay: PAY[o.pay] || "بدون", amount: r2(o.total), open: o.status !== "done" })),
+    ...mv.map(m => ({ at: Number(m.at), kind: m.type, label: String(m.label || "").replace(/^سحب: /, ""), by: m.by_name || "", note: m.reason && m.reason !== m.label ? m.reason : "", amount: r2(-Number(m.amount)) })),
+  ].sort((a, b) => a.at - b.at);
+  const sum = f => r2(ops.filter(f).reduce((s, o) => s + o.amount, 0));
+  const cnt = f => ops.filter(f).length;
+  const tot = {};
+  for (const k of ["كاش", "شبكة", "تحويل", "بدون"]) tot[k] = { n: cnt(o => o.kind === "sale" && o.pay === k), v: sum(o => o.kind === "sale" && o.pay === k) };
+  return { ...(d || {}), started: !!d, ops, tot, sales: sum(o => o.kind === "sale"), salesN: cnt(o => o.kind === "sale") };
+}

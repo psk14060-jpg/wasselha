@@ -277,6 +277,26 @@ details.allx[open]>summary::after{content:" ▴"}
 .drep .tile b.txt{font-family:inherit;font-size:19px}
 .drep .empty{color:var(--muted);font-size:13.5px}
 @media (max-width:560px){.drep .grid2{grid-template-columns:1fr}.drep .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.drep .drw .pws{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px}
+.drep .drw .pw{background:var(--surface-2);border-radius:10px;padding:10px;display:grid;gap:2px}
+.drep .drw .pw span{font-size:13px;color:var(--muted)}.drep .drw .pw b{font-size:20px}.drep .drw .pw small{font-size:12px;color:var(--muted)}
+.drep .drw .pw.warn{outline:1px solid var(--bad)}
+.drep .drw .eq{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.drep .drw .okc{color:var(--good)}.drep .drw .badc{color:var(--bad)}
+.drep .drw .seg{margin:8px 0}
+.drep .drw .tblw{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.drep .drw table.ops{width:100%;min-width:0;border-collapse:collapse;font-size:14px}
+.drep .drw table.ops td,.drep .drw table.ops th{white-space:normal;text-align:right}
+.drep .drw table.ops tbody tr:nth-child(even) td{background:transparent}
+.drep .drw table.ops th{position:sticky;top:0;background:var(--surface-2);text-align:start;font-weight:600;padding:7px 8px;font-size:13px}
+.drep .drw table.ops td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+.drep .drw table.ops td:last-child,.drep .drw table.ops th:last-child{text-align:end;white-space:nowrap}
+.drep .drw tr.warn td{background:color-mix(in srgb,var(--bad) 9%,transparent)}
+.drep .drw tr.out td{color:var(--bad)}
+.drep .drw .pt{display:inline-block;min-width:44px;text-align:center;font-family:var(--f-sans,inherit);font-size:12px;border-radius:999px;padding:1px 8px;background:var(--surface-2);color:var(--ink)}
+.drep .drw .pt.p-شبكة{background:color-mix(in srgb,var(--olive) 18%,transparent)}
+.drep .drw .pt.p-بدون{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.drep .drw .tblw{overflow-x:hidden}
 </style>
 </head>
 <body>
@@ -455,7 +475,7 @@ let lastDec = null;
 addEventListener("resize", () => { if (lastDec) renderDecision(lastDec); });
 // the daily report (Hassan 2026-12-02: «بنفس ستايل التقارير في لوحة المطبخ لكن تقارير يومية»): the board's report layout —
 // tiles, the day's problems, then bars by item, channel, hour, cancel reasons and areas — for today or yesterday.
-let picSel = null;
+let picSel = null, drF = "all";
 function renderDecision(x){
   lastDec = x;
   const el = $("dec"), P = x.pics;
@@ -485,6 +505,23 @@ function renderDecision(x){
   const hs = Object.keys(c.byHour || {}).sort((a, b) => ((+a + 18) % 24) - ((+b + 18) % 24));
   const hSales = {}, hOrders = {}; hs.forEach(h => { hSales[hl(h)] = (c.salesByHour || {})[h] || 0; hOrders[hl(h)] = c.byHour[h]; });
   const group = (title, list) => `<h4>${title} <span class="cnt">${list.length}</span></h4>` + (list.length ? `<ul>${list.slice(0, 8).map(it => `<li>${esc(it.text)}</li>`).join("")}${list.length > 8 ? `<li class="muted">و${list.length - 8} غيرها</li>` : ""}</ul>` : `<p class="muted">ولا شي</p>`);
+  // «درج الكاشير» كامل (Hassan 2026-12-04): totals by payment way, the drawer sum, then every operation
+  const drawerCard = () => {
+    if (!dr || !dr.started) return `<div class="card drw"><h3>درج الكاشير</h3><p class="muted">الدرج بدأ يتسجّل من 1 ديسمبر.</p></div>`;
+    const t = dr.tot || {}, ops = dr.ops || [], hm = ms => new Date(ms + 3 * 3600e3).toISOString().slice(11, 16);
+    const wk = (k, cls = "") => `<div class="pw ${cls}"><span>${k === "بدون" ? "بدون طريقة دفع" : k}</span><b class="mono">${fmtN(Math.round((t[k] || {}).v || 0))}</b><small>${(t[k] || {}).n || 0} عملية</small></div>`;
+    const diff = dr.count == null ? `<span class="muted">ما انعدّ الدرج ${word}</span>` : Math.abs(dr.diff) < 1 ? `<b class="okc">مطابق</b>` : `<b class="badc">${dr.diff < 0 ? "نقص" : "زيادة"} ${fmtN(Math.abs(dr.diff))} ر</b>`;
+    const row = o => o.kind === "sale"
+      ? `<tr data-k="${o.pay}" class="${o.pay === "بدون" ? "warn" : ""}"><td class="mono">${hm(o.at)}</td><td>#${o.num} ${esc(o.src)}${o.open ? ` <span class="muted">(ما انقفل)</span>` : ""}</td><td class="mono">${fmtN(o.amount)} <span class="pt p-${o.pay}">${o.pay === "بدون" ? "⚠ بدون دفع" : o.pay}</span></td></tr>`
+      : `<tr data-k="out" class="out"><td class="mono">${hm(o.at)}</td><td>${o.kind === "purchase" ? "مشتريات" : "سحب"}: ${esc(o.label)}${o.by ? ` · ${esc(o.by)}` : ""}${o.note ? ` <span class="muted">(${esc(o.note)})</span>` : ""}</td><td class="mono"><bdi dir="ltr">−${fmtN(o.amount)}</bdi> <span class="pt p-كاش">كاش</span></td></tr>`;
+    return `<div class="card drw"><h3>درج الكاشير ${word} <span class="muted">(${dr.salesN} عملية بيع · ${fmtN(Math.round(dr.sales))} ر)</span></h3>
+      <div class="pws">${wk("كاش")}${wk("شبكة")}${wk("تحويل")}${(t["بدون"] || {}).n ? wk("بدون", "warn") : ""}</div>
+      <div class="eq"><span>بداية الدرج <b class="mono">${fmtN(dr.base)}</b></span><span>+ كاش <b class="mono">${fmtN(dr.cash)}</b></span><span>− مشتريات <b class="mono">${fmtN(dr.purchases)}</b></span><span>− سحب <b class="mono">${fmtN(dr.withdrawals)}</b></span><span>= المفروض <b class="mono">${fmtN(dr.expected)}</b></span>${dr.count != null ? `<span>العدّ <b class="mono">${fmtN(dr.count)}</b></span>` : ""}<span>${diff}</span></div>
+      <p class="muted">الشبكة والتحويل ما تدخل الدرج، تنزل في الحساب البنكي. طلبات التطبيقات مو هنا.</p>
+      <div class="seg" role="group" aria-label="تصفية">${[["all", "الكل"], ["كاش", "كاش"], ["شبكة", "شبكة"], ["تحويل", "تحويل"], ["out", "مشتريات وسحب"]].map(([k, l]) => `<button type="button" data-drf="${k}" aria-pressed="${drF === k}">${l}</button>`).join("")}</div>
+      ${ops.length ? `<div class="tblw"><table class="ops"><thead><tr><th>الوقت</th><th>العملية</th><th>المبلغ والطريقة</th></tr></thead><tbody>${ops.filter(o => drF === "all" || (drF === "out" ? o.kind !== "sale" : o.kind === "sale" && o.pay === drF)).map(row).join("") || `<tr><td colspan="3" class="muted">لا يوجد</td></tr>`}</tbody></table></div>` : `<p class="muted">ما فيه عمليات ${word}.</p>`}
+    </div>`;
+  };
   const n = p.late.length + p.gone.length + p.mess.length;
   el.innerHTML = `<section class="drep" aria-label="التقرير اليومي">
     <div class="rephead"><h2>التقرير اليومي</h2>
@@ -492,6 +529,7 @@ function renderDecision(x){
     ${isToday ? `<div class="banner" data-kind="info">اليوم إلى الآن، والصفحة تتحدث كل دقيقة. المبيعات المباشرة بعد المرتجع وبدون التوصيل وذا شفز؛ التطبيقات تنضاف من كشوفها.</div>` : ""}
     <div class="tiles">${tiles.map(t => `<div class="tile"><span>${t[0]}</span><b class="${/^[\d,.\s٪ر—]+$/.test(t[1]) ? "" : "txt"}">${t[1]}</b>${t[2]}</div>`).join("")}</div>
     <div class="card brief"><h3>مشاكل ${word}${n ? "" : ": ولا شي"}</h3>${n ? group("التأخير", p.late) + group("الإلغاء والمرتجع", p.gone) + group("اللخبطة", p.mess) : `<p>ما فيه تأخير ولا إلغاء ولا لخبطة ${word}.</p>`}</div>
+    ${drawerCard()}
     <div class="grid2">
       <div class="card"><h3>المبيعات حسب الصنف (ريال)</h3>${bars(Object.fromEntries(top.map(t => [t.name + " · " + t.boxes + " بوكس", t.sales])))}</div>
       <div class="card"><h3>المبيعات حسب القناة (ريال)</h3>${bars(Object.fromEntries(Object.entries(c.bySource || {}).sort((a, b) => b[1].sales - a[1].sales).map(([k, v]) => [k + " · " + v.orders + " طلب", Math.round(v.sales)])))}</div>
@@ -501,6 +539,7 @@ function renderDecision(x){
       <div class="card"><h3>أحياء التوصيل</h3>${bars(Object.fromEntries(Object.entries(c.byArea || {}).sort((a, b) => b[1] - a[1]).slice(0, 10)))}</div>
     </div></section><div class="tip" id="decTip" hidden></div>`;
   el.querySelectorAll("[data-pic]").forEach(b => b.onclick = () => { picSel = b.dataset.pic; renderDecision(lastDec); });
+  el.querySelectorAll("[data-drf]").forEach(b => b.onclick = () => { drF = b.dataset.drf; renderDecision(lastDec); });
 }
 const TARGETS_REPLY = 5;
 // one tooltip for every chart mark (hover on desktop, tap on the phone)
