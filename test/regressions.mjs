@@ -534,6 +534,11 @@ t("2026-12-04 إدارة الجوال: المتوسط على الأيام الم
   const c = dv.curve(o); assert.equal(c.length, 2); assert.equal(c[1][1], 150, "cumulative, without fees, cancelled and apps");
   const pre = dv.curve([{ status: "done", source: "wa", total: 50, op_day: "2026-12-03", created: Date.parse("2026-12-02T20:00:00Z"), due: Date.parse("2026-12-03T13:00:00Z") }]);
   assert.equal(pre[0][0], Date.parse("2026-12-03T13:00:00Z"), "an order booked the night before sits at its requested time");
+  const R = hm => Date.parse("2026-12-04T" + hm + ":00Z") - 3 * 3600e3; // Riyadh clock
+  assert.equal(dv.shiftState(R("10:04"), false), "before", "Friday 10 am with bookings only = before the shift");
+  assert.equal(dv.shiftState(R("13:10"), true), "live", "a counter sale starts the shift early");
+  assert.equal(dv.shiftState(R("16:00"), false), "live"); assert.equal(dv.shiftState(R("23:50"), false), "live");
+  assert.equal(dv.shiftState(Date.parse("2026-12-04T22:20:00Z"), false), "ended", "01:20 Riyadh = shift ended, waiting for the count");
 });
 t("2026-12-04 صفحة /admin2 تنبني وسكربتها يترجم (تعليق // في نص سطر عطّل الصفحة كلها والاختبارات نجحت)", async () => {
   const fs = await import("node:fs"), vm = await import("node:vm");
