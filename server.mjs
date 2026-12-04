@@ -99,6 +99,22 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
+  // one-off (2026-12-04 20:17): Hassan asks how many customers come back after the first order, and more than once — removed next commit
+  await (async () => {
+    const { customerKey } = await import("./reports.mjs");
+    const { rows } = await pool.query("SELECT source, status, wa_from, phone, op_day::text AS d FROM orders WHERE status IN ('new','prep','ready','out','done')");
+    const days = new Map();
+    for (const o of rows) { const k = customerKey(o); if (!k) continue; if (!days.has(k)) days.set(k, new Set()); days.get(k).add(o.d); }
+    const today = new Date(Date.now() + 3 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10);
+    const stat = (filter, label) => {
+      const list = [...days.values()].map(s => [...s].sort()).filter(filter);
+      const n1 = list.length, n2 = list.filter(s => s.length >= 2).length, n3 = list.filter(s => s.length >= 3).length, n4 = list.filter(s => s.length >= 4).length;
+      const gaps = list.filter(s => s.length >= 2).map(s => (Date.parse(s[1]) - Date.parse(s[0])) / 864e5).sort((a, b) => a - b);
+      console.log(`retention ${label}: customers ${n1}, 2+ days ${n2}, 3+ days ${n3}, 4+ days ${n4}, median days to 2nd ${gaps.length ? gaps[Math.floor(gaps.length / 2)] : "-"}`);
+    };
+    const back = n => { const x = new Date(Date.parse(today) - n * 864e5).toISOString().slice(0, 10); return s => s[0] <= x; };
+    stat(() => true, "all"); stat(back(14), "first>=14d"); stat(back(30), "first>=30d");
+  })().catch(e => console.log("retention: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
