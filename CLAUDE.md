@@ -185,3 +185,8 @@ Deploy: push branch `minigeesh-orders`, then trigger the deploy (Render shows au
 - CSS is the board's .rep rules copied under `.drep` with --ok/--late/--accent mapped to admin's --good/--bad/--olive.
 - Lesson 2026-12-02: «عملاء جدد» on the daily report = phone numbers with no earlier order in the board (board data starts 2026-10-31; the shop opened Oct 2025). On 1 Dec 16 of them: 8 calls, 4 shop, 2 wa, 2 web; walk-ins/callers often gave no number before. Labelled «أرقام أول مرة» with that caveat — never call it new customers.
 - «درج الكاشير» on the daily report (Hassan 2026-12-04): drawerDetail(pool, day) in drawer.mjs = drawerOf + every direct sale (pay كاش/شبكة/تحويل/بدون) + purchases and withdrawals from cash_moves, time-ordered, with totals by payment way. Apps excluded. Admin's global `table{min-width:900px;white-space:nowrap}` must be overridden inside `.drw`.
+
+## 2026-12-04 «إدارة مينيقيش» للجوال — معاينة /admin2 (dayview.mjs)
+- Hassan's brief: one day (any day since 2026-10-31) — date picker, dark-olive sales field with the cumulative curve from order times, the top open case as a big tappable line with a bottom sheet (drawer diff, uncounted drawer, done without payment, still open), «متوسط الشهر اليومي» on closed days vs 3,000 (missing day ≠ zero day; «متوسط المباشر» unless the app statements cover every closed day), three questions (channels, peak hour, late orders with stages).
+- /api/dash/day?d= behind OWNER_CODE like /admin. /admin unchanged until Hassan approves.
+- Cases are observations, never blame: the reason shows only when recorded.

@@ -5,7 +5,8 @@
 import { dayStats } from "./daystats.mjs";
 import { audit } from "./audit.mjs";
 import { weekSales, ownerOk } from "./weeksales.mjs";
-import { codeOk, codeSet, tvData, adminData } from "./dash.mjs";
+import { codeOk, codeSet, tvData, adminData, appsRows } from "./dash.mjs";
+import { dayView } from "./dayview.mjs";
 import { migratePurchases, googleCaller, pendingPurchases, markSaved } from "./purchases.mjs";
 import { normItemLines, linesSum, unpricedLines } from "./itemlines.mjs";
 import { fixTotal, fixOpenTotals } from "./totals.mjs";
@@ -98,6 +99,8 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
+  // one-off (2026-12-04): Thursday 3 Dec through the new day view, to match Hassan's figures — removed next commit
+  await (async () => { const j = JSON.stringify(await dayView(pool, "2026-12-03", await appsRows())); for (let i = 0; i < j.length; i += 3500) console.log(`dv3 ${String(i / 3500).padStart(2, "0")} ` + j.slice(i, i + 3500)); })().catch(e => console.log("dv3: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
@@ -511,6 +514,16 @@ const server = http.createServer(async (req, res) => {
     }
     // login
     // /tv and /admin (المدير التنفيذي 2026-11-17): read-only screens, each behind its own code (env TV_CODE / OWNER_CODE)
+    // «إدارة مينيقيش» للجوال — معاينة (Hassan 2026-12-04): /admin2 + /api/dash/day?d=YYYY-MM-DD, same owner code as /admin
+    if (p === "/admin2" && req.method === "GET") { res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", "admin2.html"))); }
+    if (p === "/api/dash/day" && req.method === "GET") {
+      if (!codeSet("admin")) return send(res, 503, { error: "رمز الإدارة ما انضبط بعد (OWNER_CODE في Render)" });
+      const bk = "dash:admin:" + clientIp(req), fails = buckets.get(bk);
+      if (fails && Date.now() - fails.t < 15 * 60e3 && fails.n >= 10) return send(res, 429, { error: "محاولات كثيرة، جرّب بعد شوي" });
+      if (!codeOk("admin", req.headers["x-dash-code"])) { limited(bk, 10, 15 * 60e3); console.log("dash: wrong admin code"); return send(res, 403, { error: "الرمز غير صحيح" }); }
+      try { return send(res, 200, await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows())); }
+      catch (e) { console.log("dayview: " + e.message); return send(res, 500, { error: "ما قدرت أجيب اليوم" }); }
+    }
     if ((p === "/tv" || p === "/admin") && req.method === "GET") {
       // /tv: the page itself holds no numbers; it asks for Hassan's code when the device has no TV session (tvAuthed)
       res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", p.slice(1) + ".html")));

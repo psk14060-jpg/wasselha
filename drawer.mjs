@@ -105,7 +105,7 @@ export async function drawerDetail(pool, day) {
   const { rows: mv } = await pool.query("SELECT type, label, amount, at, by_name, reason FROM cash_moves WHERE op_day=$1 AND type IN ('purchase','withdraw') ORDER BY at", [day]);
   const ops = [
     ...orders.map(o => ({ at: Number(o.created), kind: "sale", num: o.num, src: SRC[o.source] || o.source, pay: PAY[o.pay] || "بدون", amount: r2(o.total), open: o.status !== "done" })),
-    ...mv.map(m => ({ at: Number(m.at), kind: m.type, label: String(m.label || "").replace(/^سحب: /, ""), by: m.by_name || "", note: m.reason && m.reason !== m.label ? m.reason : "", amount: r2(-Number(m.amount)) })),
+    ...mv.map(m => ({ at: Number(m.at), kind: m.type, label: String(m.label || "").replace(/^(سحب|مشتريات): /, ""), by: m.by_name || "", note: m.reason && m.reason !== m.label ? m.reason : "", amount: r2(-Number(m.amount)) })),
   ].sort((a, b) => a.at - b.at);
   const sum = f => r2(ops.filter(f).reduce((s, o) => s + o.amount, 0));
   const cnt = f => ops.filter(f).length;

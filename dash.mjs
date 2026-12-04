@@ -131,7 +131,7 @@ export async function tvData(pool, now = Date.now()) {
 
 // «مبيعات_التطبيقات» (written by Claude in Chrome and this board): daily rows only, per platform
 // 2026-11-30: Hunger Station daily rows say only "2026-11-10" in the period column, so the old filter dropped them all
-async function appsRows() {
+export async function appsRows() {
   try { return parseApps(await read("مبيعات_التطبيقات", "A2:I")); } catch { return null; }
 }
 

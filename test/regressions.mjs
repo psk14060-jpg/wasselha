@@ -517,5 +517,21 @@ t("2026-12-02 صورة اليوم: أعلى صنف، والتأخير والإل
   const m = p.mess.map(x => x.text).join(" | ");
   for (const w of ["#1 تعدّلت أصنافه", "#2 رجع من جاهز", "#2 ناقصه معلومة: الوقت", "#2 فيه صنف بدون سعر", "#2 انقفل بدون طريقة دفع"]) assert.ok(m.includes(w), w);
 });
+t("2026-12-04 إدارة الجوال: المتوسط على الأيام المقفلة، الناقص خارج الحساب، والتطبيقات بس لما تكتمل كشوفها", async () => {
+  const dv = await import("../dayview.mjs");
+  const days = [{ d: "2026-12-01", orders: 40, sales: 3000 }, { d: "2026-12-02", orders: 0, sales: 0 }, { d: "2026-12-03", orders: 56, sales: 3026 }];
+  const apps = [{ platform: "هنقرستيشن", from: "2026-12-01", to: "2026-12-01", orders: 5, sales: 400 }, { platform: "ذا شفز", from: "2026-12-01", to: "2026-12-01", orders: 2, sales: 150 }];
+  const m = dv.monthAvg(days, apps, new Set(), "2026-12-03");
+  assert.deepEqual(m.missing, ["2026-12-02"], "a day with nothing recorded is missing, not zero");
+  assert.equal(m.closed, 2); assert.equal(m.withApps, false, "apps cover only one of two days → direct average");
+  assert.equal(m.avg, 3013); assert.equal(m.gap, 13);
+  const z = dv.monthAvg(days, null, new Set(["2026-12-02"]), "2026-12-03");
+  assert.equal(z.closed, 3, "a counted drawer with no sales is a real zero day"); assert.deepEqual(z.zero, ["2026-12-02"]);
+  assert.equal(dv.appsFor(apps, "2026-12-01").sales, 550); assert.equal(dv.appsFor(apps, "2026-12-03").status, "pending");
+  assert.equal(dv.appsFor([apps[0]], "2026-12-01").sales, null, "one platform alone is not added to the total");
+  const o = [{ status: "done", source: "shop", total: 100, created: 2 }, { status: "done", source: "wa", total: 60, delivery_fee: 10, type: "del", created: 1 },
+    { status: "cancelled", source: "shop", total: 50, created: 3 }, { status: "done", source: "hunger", total: null, created: 4 }];
+  const c = dv.curve(o); assert.equal(c.length, 2); assert.equal(c[1][1], 150, "cumulative, without fees, cancelled and apps");
+});
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);
