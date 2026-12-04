@@ -99,8 +99,6 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
-  // one-off (2026-12-04): Thursday 3 Dec through the new day view, to match Hassan's figures — removed next commit
-  await (async () => { const j = JSON.stringify(await dayView(pool, "2026-12-03", await appsRows())); for (let i = 0; i < j.length; i += 3500) console.log(`dv3 ${String(i / 3500).padStart(2, "0")} ` + j.slice(i, i + 3500)); })().catch(e => console.log("dv3: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);

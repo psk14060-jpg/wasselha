@@ -535,5 +535,15 @@ t("2026-12-04 إدارة الجوال: المتوسط على الأيام الم
   const pre = dv.curve([{ status: "done", source: "wa", total: 50, op_day: "2026-12-03", created: Date.parse("2026-12-02T20:00:00Z"), due: Date.parse("2026-12-03T13:00:00Z") }]);
   assert.equal(pre[0][0], Date.parse("2026-12-03T13:00:00Z"), "an order booked the night before sits at its requested time");
 });
+t("2026-12-04 صفحة /admin2 تنبني وسكربتها يترجم (تعليق // في نص سطر عطّل الصفحة كلها والاختبارات نجحت)", async () => {
+  const fs = await import("node:fs"), vm = await import("node:vm");
+  const html = fs.readFileSync(new URL("../public/admin2.html", import.meta.url), "utf8");
+  const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join("\n");
+  assert.ok(js.length > 1000); new vm.Script(js);
+  for (const w of ["drawChart", "openCase", "lateBody", "render"]) assert.ok(js.includes("function " + w), w);
+  const ctx = { document: { getElementById: () => ({ set onclick(v) {}, set onsubmit(v) {}, addEventListener() {}, focus() {}, innerHTML: "" }), addEventListener() {}, body: { classList: { contains: () => false } } },
+    sessionStorage: { getItem: () => "" }, localStorage: { getItem: () => "" }, fetch: () => new Promise(() => {}), Intl, setInterval, clearInterval, console };
+  vm.runInNewContext(js + "\n;globalThis.__X = typeof drawChart;", ctx); assert.equal(ctx.__X, "function");
+});
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);

@@ -49,7 +49,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .chart{position:relative;margin:12px -6px 0;touch-action:pan-y}
 .chart svg{display:block;width:100%;height:96px;overflow:visible}
 .chart .tip{position:absolute;top:-4px;transform:translateX(50%);background:#fff;color:var(--ink);font-size:12.5px;border-radius:8px;padding:3px 8px;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.18)}
-.chart .ax{display:flex;justify-content:space-between;font-size:11.5px;color:var(--olive-hi);padding:2px 6px 0;direction:ltr}
+.chart .ax{display:flex;justify-content:space-between;font-size:11.5px;color:var(--olive-hi);padding:2px 6px 0}
 .chart .hint{font-size:11.5px;color:var(--olive-hi);text-align:center;opacity:.8;padding-top:2px}
 
 /* the case line */
@@ -306,7 +306,7 @@ const toAr = t => t ? t.replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]) : "—";
 function drawChart() {
   const P = data.curve, el = $("chart"), W = Math.max(280, el.clientWidth), H = 96, pad = 6;
   const t0 = P[0][0], t1 = P[P.length - 1][0], vmax = P[P.length - 1][1] || 1;
-  const X = t => pad + (W - 2 * pad) * (t1 > t0 ? (t - t0) / (t1 - t0) : 1), Y = v => H - 6 - (H - 16) * v / vmax;
+  const X = t => W - pad - (W - 2 * pad) * (t1 > t0 ? (t - t0) / (t1 - t0) : 1), /* RTL: the shift runs right → left, like the page */ Y = v => H - 6 - (H - 16) * v / vmax;
   let d = `M${X(t0)},${H - 6}`; for (const [t, v] of P) d += ` L${X(t).toFixed(1)},${Y(v).toFixed(1)}`;
   const area = d + ` L${X(t1)},${H - 6} Z`;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="المبيعات المتراكمة خلال الوردية، من ${tfmt(t0)} إلى ${tfmt(t1)}">
