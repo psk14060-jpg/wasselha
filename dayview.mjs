@@ -13,6 +13,15 @@ const LIVE = ["new", "prep", "ready", "out", "done"];
 const SRC = { shop: "المحل", call: "اتصال", wa: "واتساب", web: "الموقع" };
 const TARGET = 3000;
 export const FIRST_DAY = "2026-10-31";
+// branch hours (the WhatsApp reader's rule: orders 3:30 pm → 12:30 am, Riyadh time)
+export const HOURS = { open: "15:30", close: "00:30" };
+// pure (tested): the state of today's shift by Riyadh time. A sale already made (e.g. at the counter at 1 pm) starts the shift early.
+export function shiftState(now, executed) {
+  const t = new Date(now + 3 * 3600e3), m = t.getUTCHours() * 60 + t.getUTCMinutes();
+  if (m >= 6 * 60 && m < 15 * 60 + 30) return executed ? "live" : "before";
+  if (m >= 30 && m < 6 * 60) return "ended";
+  return "live";
+}
 const r2 = x => Math.round(Number(x) * 100) / 100;
 const hourOf = ms => (new Date(Number(ms) + 3 * 3600e3).getUTCHours());
 const hhmm = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16) : null;
@@ -119,11 +128,24 @@ export async function dayView(pool, d, apps, now = Date.now()) {
 
   const s = split(orders);
   const a = appsFor(apps, d);
+  // today: what was sold (closed «تم») apart from what is booked or still open; a closed day counts every live order as before
+  const net = o => r2(Math.max(0, Number(o.total) - feeOf(o)));
+  const direct = orders.filter(o => LIVE.includes(o.status) && !APPS.includes(o.source) && o.total != null);
+  const done = direct.filter(o => o.status === "done"), open = direct.filter(o => o.status !== "done");
+  const ret = Number(x && x.returns) || 0;
+  const shift = live ? shiftState(now, done.length > 0) : "closed";
+  const brief = o => ({ num: o.num, src: SRC[o.source] || o.source, status: o.status, t: tOf(o), due: Number(o.due) || null, value: net(o) });
+  const executed = live ? { sales: r2(done.reduce((t, o) => t + net(o), 0) - ret), orders: done.length } : null;
+  const booked = live ? { value: r2(open.reduce((t, o) => t + net(o), 0)), orders: open.length, list: open.map(brief).sort((p2, q2) => (p2.due || 0) - (q2.due || 0)) } : null;
+  const shown = live ? done : direct;
+  const drawerPending = !!(dr && dr.started && dr.count == null);
   return {
     d, today, live, at: now, lastAt: lastAt || null,
     sales: x ? { direct: Number(x.sales) || 0, priced: Number(x.priced) || 0, avg: x.priced ? r2(x.sales / x.priced) : 0, returns: Number(x.returns) || 0, appOrders: Number(x.apps) || 0, cancelled: Number(x.cancelled) || 0 } : null,
     apps: a, total: a.sales != null && x ? r2(Number(x.sales) + a.sales) : null,
-    curve: curve(orders), cases: cases.sort((p, q2) => q2.weight - p.weight),
+    shift, hours0: HOURS, executed, booked, drawerPending, curveBasis: "وقت تسجيل الطلب (والمحجوز من يوم قبل على موعده)",
+    sold: shown.length <= 4 ? shown.map(brief).sort((p2, q2) => p2.t - q2.t) : null,
+    curve: curve(live ? done : orders), cases: cases.sort((p, q2) => q2.weight - p.weight),
     month: monthAvg(days, apps, counted, upTo < m0 ? m0 : upTo), channels: s.channels, hours: s.hours, late,
     checked: { orders: orders.length, drawer: !!(dr && dr.started), appsRead: !!apps },
   };
