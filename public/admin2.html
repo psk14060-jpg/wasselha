@@ -24,7 +24,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .wrap{max-width:560px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
 
 /* header */
-.crumb{font-size:13px;color:var(--muted);letter-spacing:.2px}
+.crumb{font-size:14px;color:var(--muted);letter-spacing:.2px}
 .crumb b{color:var(--ink);font-weight:600}
 .datebar{display:flex;align-items:center;gap:6px;margin:6px 0 14px}
 .datebar .nav{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:22px;color:var(--olive)}
@@ -32,25 +32,36 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .datebar .pick{flex:1;min-height:52px;text-align:start;padding:6px 10px;border-radius:12px;position:relative}
 .datebar .pick:active{background:var(--soft)}
 .pick .dname{font-size:19px;font-weight:600;display:block}
-.pick .state{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.pick .state{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .pick .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
 .pick.live .dot{background:var(--orange);box-shadow:0 0 0 3px var(--orange-soft)}
 .pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0}
 
 /* the sales field */
-.hero{background:var(--olive);color:#fff;border-radius:22px;padding:18px 18px 10px;position:relative;overflow:hidden}
-.hero .lbl{font-size:13.5px;color:var(--olive-hi);font-weight:500}
-.hero .big{font-size:52px;font-weight:700;line-height:1.05;margin:4px 0 2px;letter-spacing:-.5px}
+.hero{background:var(--olive);color:#fff;border-radius:20px;padding:18px 16px 12px;position:relative;overflow:hidden}
+.hero .lbl{font-size:16px;color:var(--olive-hi);font-weight:500}
+.hero .big{font-size:44px;font-weight:700;line-height:1.1;margin:4px 0 10px;letter-spacing:-.3px}
 .hero .big small{font-size:18px;font-weight:500;color:var(--olive-hi);margin-inline-start:6px;letter-spacing:0}
-.hero .meta{font-size:14.5px;color:#e9eedb}
-.hero .apps{margin-top:8px;font-size:13px;color:var(--olive-hi);display:flex;flex-wrap:wrap;gap:4px 10px}
+.hero .big.word{font-size:30px;margin-bottom:4px}
+.hero .meta{font-size:16px;color:#e9eedb}
+.stats{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid rgba(255,255,255,.16);padding-top:10px}
+.stats div{display:flex;flex-direction:column;gap:2px}
+.stats div + div{border-inline-start:1px solid rgba(255,255,255,.16);padding-inline-start:14px}
+.stats span{font-size:14px;color:var(--olive-hi)}
+.stats b{font-size:22px;font-weight:700;color:#fff}
+.stats b small{font-size:15px;font-weight:500;color:var(--olive-hi);margin-inline-start:4px}
+.hero .apps{margin-top:10px;font-size:14px;color:var(--olive-hi);display:flex;flex-wrap:wrap;gap:4px 10px}
 .hero .apps .pend{color:#ffd2ae}
 .hero .apps b{color:#fff;font-weight:600}
 .chart{position:relative;margin:12px -6px 0;touch-action:pan-y}
 .chart svg{display:block;width:100%;height:96px;overflow:visible}
 .chart .tip{position:absolute;top:-4px;transform:translateX(50%);background:#fff;color:var(--ink);font-size:12.5px;border-radius:8px;padding:3px 8px;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.18)}
-.chart .ax{display:flex;justify-content:space-between;font-size:11.5px;color:var(--olive-hi);padding:2px 6px 0}
-.chart .hint{font-size:11.5px;color:var(--olive-hi);text-align:center;opacity:.8;padding-top:2px}
+.chart .ax{display:flex;justify-content:space-between;font-size:13px;color:var(--olive-hi);padding:2px 6px 0}
+.basis{font-size:13.5px;color:var(--olive-hi);padding:6px 0 2px;border-top:1px solid rgba(255,255,255,.12);margin-top:8px}
+.sold{list-style:none;margin:10px 0 0;padding:0}
+.sold li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.12);font-size:16px}
+.sold li span{color:#e9eedb}
+.sold li b{font-weight:600}
 
 /* the case line */
 .case{display:flex;align-items:center;gap:10px;width:100%;text-align:start;margin-top:12px;background:var(--paper);border:1px solid var(--line);border-inline-start:4px solid var(--orange);border-radius:16px;padding:14px 14px 14px 10px;min-height:72px}
@@ -58,28 +69,41 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .case .t{flex:1;min-width:0}
 .case .row1{display:flex;align-items:baseline;gap:10px;justify-content:space-between}
 .case .ttl{font-size:17px;font-weight:600}
+.case .ttl,.case .sub{display:block}
 .case .val{font-size:22px;font-weight:700;color:var(--orange);white-space:nowrap}
 .case .val small{font-size:13px;font-weight:500;margin-inline-start:3px}
-.case .sub{font-size:13.5px;color:var(--muted);margin-top:2px}
+.case .sub{font-size:14.5px;color:var(--muted);margin-top:2px}
 .case .chev{font-size:22px;color:var(--muted)}
 .case.calm{border-inline-start-color:var(--good);min-height:0}
-.case.calm .ttl{font-size:15.5px;font-weight:500}
+.case.calm .ttl{font-size:16px;font-weight:500}
 .case.wait{border-inline-start-color:var(--muted)}
+.case.wait .ttl{font-weight:600}
 .more{display:inline-block;margin:8px 4px 0;font-size:14px;color:var(--olive);text-decoration:underline;text-underline-offset:3px;min-height:32px}
+
+/* bookings: kept apart from what was sold */
+.book{margin-top:12px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.book .bh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.book .bh b{font-size:17px;font-weight:600}
+.book .bh span{font-size:16px;font-weight:600;white-space:nowrap}
+.book .bs{font-size:14px;color:var(--muted);margin-top:2px}
+.book ul{list-style:none;margin:8px 0 0;padding:0}
+.book li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:8px 0;border-top:1px dashed var(--line);font-size:16px}
+.book li .w{color:var(--muted)}
+.book li .st{font-size:13.5px;color:var(--muted)}
 
 /* the month */
 .sec{margin-top:26px}
 .sec h2{font-size:14px;font-weight:600;color:var(--muted);margin:0 0 6px}
-.month .line{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-.month .avg{font-size:32px;font-weight:700}
-.month .avg small{font-size:14px;font-weight:500;color:var(--muted);margin-inline-start:4px}
-.month .gap{font-size:15px;font-weight:600}
-.month .gap.down{color:var(--orange)} .month .gap.up{color:var(--good)}
-.meter{position:relative;height:12px;background:var(--soft);border-radius:6px;margin:14px 0 6px}
-.meter i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:6px;background:var(--olive-2)}
-.meter .tg{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink)}
-.meter .tgl{position:absolute;top:-26px;transform:translateX(50%);font-size:12px;color:var(--ink);white-space:nowrap}
-.month .foot{font-size:13px;color:var(--muted);margin-top:6px}
+.sec h2{font-size:16px}
+.month .line{font-size:16px;line-height:1.7}
+.month .line .avg{font-size:28px;font-weight:700}
+.month .line .left{color:var(--orange);font-weight:600}
+.month .line .pct{font-weight:600}
+.meter{position:relative;height:12px;background:var(--soft);border-radius:6px;margin:10px 0 6px;overflow:hidden}
+.meter i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:6px;background:var(--olive)}
+.month .foot{font-size:14px;color:var(--muted);margin-top:6px}
+.month .pend{font-size:14.5px;color:var(--ink);margin-top:8px;display:flex;align-items:center;gap:8px}
+.month .pend::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--orange);flex:none}
 
 /* questions */
 .qs{margin-top:26px;border-top:1px solid var(--line)}
@@ -119,7 +143,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .steps li{display:flex;justify-content:space-between;gap:8px}
 .steps li.no{color:var(--muted)}
 .empty{color:var(--muted);font-size:14.5px;padding:6px 0}
-.notice{font-size:13px;color:var(--muted);margin-top:10px}
+.notice{font-size:14px;color:var(--muted);margin-top:14px}
 
 /* bottom sheet */
 .scrim{position:fixed;inset:0;background:rgba(25,27,18,.42);opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
@@ -187,6 +211,8 @@ const cnt = (k, one, two, few, many) => k === 1 ? `${one}` : k === 2 ? two : k >
 const orders = k => cnt(k, "طلب واحد", "طلبان", "طلبات", "طلبًا");
 const riyal = v => { const k = Math.round(Math.abs(v)); return k >= 3 && k <= 10 ? `${n(v)} ريالات` : k >= 11 ? `${n(v)} ريالًا` : `${n(v)} ريال`; };
 const FIRST = "2026-10-31";
+const ST = { new: "محجوز", prep: "قيد التحضير", ready: "جاهز", out: "مع المندوب" };
+const hm = t => { const [H, M] = t.split(":").map(Number); return `${AR.format((H % 12) || 12)}:${String(M).padStart(2, "0").replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d])} ${H < 12 ? "ص" : "م"}`; };
 
 function gate(msg = "") {
   stop();
@@ -209,11 +235,12 @@ async function load(keep) {
 
 function render() {
   const D = data, S = D.sales;
-  const state = D.live ? `الوردية جارية · آخر تحديث ${tfmt(D.at)}` : "وردية مقفلة";
+  const open0 = hm(D.hours0 && D.hours0.open || "15:30");
+  const state = !D.live ? "وردية مقفلة" : D.shift === "before" ? `الوردية تبدأ ${open0} بتوقيت الرياض` : D.shift === "ended" ? "انتهت الوردية · بانتظار عدّ الإقفال" : `الوردية جارية · آخر تحديث ${tfmt(D.at)}`;
   let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b></div>
   <div class="datebar">
     <button class="nav" id="prev" aria-label="اليوم السابق" ${D.d <= FIRST ? "disabled" : ""}>›</button>
-    <label class="pick ${D.live ? "live" : ""}"><span class="dname">${esc(dayName(D.d))}</span><span class="state"><span class="dot"></span>${state}</span>
+    <label class="pick ${D.live && D.shift === "live" ? "live" : ""}"><span class="dname">${esc(dayName(D.d))}</span><span class="state"><span class="dot"></span>${state}</span>
       <input type="date" id="dp" value="${D.d}" min="${FIRST}" max="${D.today}" aria-label="اختر اليوم"></label>
     <button class="nav" id="next" aria-label="اليوم التالي" ${D.d >= D.today ? "disabled" : ""}>‹</button>
   </div>`;
@@ -226,14 +253,26 @@ function render() {
     const have = A.rows.filter(r => !r.missing), miss = A.rows.filter(r => r.missing).map(r => r.platform);
     return (have.length ? have.map(r => `<span>${esc(r.platform)} <b class="n">${n(r.sales)}</b></span>`).join("") : "") + `<span class="pend">كشف ${miss.join(" و")} قيد الانتظار</span>`;
   };
-  h += `<section class="hero" aria-label="المبيعات المباشرة"><div class="lbl">المبيعات المباشرة${D.live ? " حتى الآن" : ""}</div>`;
-  if (S && (S.priced || S.direct)) {
-    h += `<div class="big n">${n(S.direct)}<small>ريال</small></div>
-      <div class="meta n">${orders(S.priced)} · ${riyal(S.avg)} متوسط الفاتورة</div>
-      <div class="apps">${appsLine()}</div>`;
-    if (D.curve && D.curve.length >= 2) h += `<div class="chart" id="chart"></div>`;
-  } else h += `<div class="big n" style="font-size:30px">بانتظار البيانات</div><div class="meta">ما فيه طلبات مباشرة مسجّلة لهذا اليوم.</div>`;
+  // today: only what was sold («تم») counts; bookings and open orders sit apart. A closed day counts every order as before.
+  const E = D.live ? D.executed : null;
+  const sales = E ? E.sales : S ? S.direct : 0, cntO = E ? E.orders : S ? S.priced : 0, avg = cntO ? sales / cntO : 0;
+  h += `<section class="hero" aria-label="المبيعات"><div class="lbl">${D.live ? "المبيعات المنفّذة حتى الآن" : "المبيعات"}</div>`;
+  if (D.live && D.shift === "before" && !cntO) {
+    h += `<div class="big word">قبل بدء الوردية</div><div class="meta n">ما فيه مبيعات منفّذة بعد. تبدأ الساعة ${open0}.</div>`;
+  } else if (cntO) {
+    h += `<div class="big n">${n(sales)}<small>ريال</small></div>
+      <div class="stats n"><div><span>الطلبات</span><b>${n(cntO)}</b></div><div><span>متوسط الفاتورة</span><b>${n(avg)}<small>ريال</small></b></div></div>`;
+    if (!D.live || D.apps.status !== "unread") h += `<div class="apps">${appsLine()}</div>`;
+    if (D.sold && D.sold.length) h += `<ul class="sold n">${D.sold.map(o => `<li><span>${tfmt(o.t)} · #${n(o.num)} ${esc(o.src)}</span><b>${n(o.value)} ريال</b></li>`).join("")}</ul><div class="basis">الوقت = وقت تسجيل الطلب</div>`;
+    else if (D.curve && D.curve.length >= 2) h += `<div class="chart" id="chart"></div><div class="basis">الوقت على الرسم = وقت تسجيل الطلب، والمحجوز من يوم قبل على موعده. المس الرسم لترى المبيعات حتى أي ساعة.</div>`;
+  } else h += `<div class="big word">${D.live ? "ما فيه مبيعات منفّذة بعد" : "ما فيه مبيعات"}</div><div class="meta">${D.live ? "أول طلب يتسلّم يظهر هنا." : "ما فيه طلبات مسجّلة لهذا اليوم."}</div>`;
   h += `</section>`;
+
+  // bookings and open orders: not sales until they are handed over
+  const B = D.booked;
+  if (B && B.orders) h += `<section class="book" aria-label="الحجوزات والطلبات المفتوحة"><div class="bh"><b>${D.shift === "before" ? "حجوزات اليوم" : "حجوزات وطلبات مفتوحة"}</b><span class="n">${n(B.value)} ريال</span></div>
+    <div class="bs">${orders(B.orders)} · ما تنحسب مبيعات إلا بعد التسليم</div>
+    <ul class="n">${B.list.map(o => `<li><span class="w">${o.due ? tfmt(o.due) : "—"}</span><span>#${n(o.num)} ${esc(o.src)} <span class="st">${ST[o.status] || ""}</span></span><b>${n(o.value)}</b></li>`).join("")}</ul></section>`;
 
   // 2 — the most important open case
   const C = D.cases || [];
@@ -241,21 +280,19 @@ function render() {
     h += caseBtn(C[0], 0);
     if (C.length > 1) h += `<button class="more" id="moreCases">عرض بقية الحالات (${n(C.length - 1)})</button>`;
   } else if (!D.checked.orders) h += `<div class="case wait calm"><div class="t"><div class="ttl">ما نقدر نحكم على اليوم: ما فيه طلبات مسجّلة</div></div></div>`;
-  else if (D.live) h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة إلى الآن</div><div class="sub">الدرج يُحكم عليه بعد عدّ الإقفال.</div></div></div>`;
+  else if (D.live) h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة إلى الآن</div></div></div>`;
   else h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة</div><div class="sub">الدرج انعدّ ومطابق، وكل الطلبات مقفلة بطريقة دفع.</div></div></div>`;
 
   // 3 — the month
-  const M = D.month;
-  h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName(M.month)} اليومي${M.withApps ? "" : " · المباشر"}</h2>`;
-  if (M.avg == null) h += `<div class="empty">ما فيه أيام مقفلة في الشهر لين ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))}.</div>`;
+  const M = D.month, MM = M.meter;
+  h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName(M.month)} اليومي${M.withApps ? "" : " · المبيعات المباشرة"}</h2>`;
+  if (!MM) h += `<div class="empty">ما فيه أيام مقفلة في الشهر لين ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))}.</div>`;
   else {
-    const max = Math.max(M.target * 1.25, M.avg * 1.08), w = Math.min(100, 100 * M.avg / max), tg = 100 * M.target / max;
-    h += `<div class="line"><span class="avg n">${n(M.avg)}<small>ريال</small></span>
-      <span class="gap n ${M.gap < 0 ? "down" : "up"}">${M.gap < 0 ? `ناقص ${riyal(-M.gap)} عن الهدف` : `فوق الهدف بـ ${riyal(M.gap)}`}</span></div>
-      <div class="meter" role="img" aria-label="المتوسط ${n(M.avg)} من هدف ${n(M.target)}"><i style="width:${w}%"></i><span class="tg" style="inset-inline-start:${tg}%"></span><span class="tgl n" style="inset-inline-start:${tg}%">الهدف ${n(M.target)}</span></div>
-      <div class="foot n">${esc(dshort.format(new Date(M.from + "T12:00:00Z")))} – ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))} · ${cnt(M.closed, "يوم مقفل واحد", "يومان مقفلان", "أيام مقفلة", "يومًا مقفلًا")}${M.zero.length ? ` · منها ${n(M.zero.length)} بلا مبيعات` : ""}${M.missing.length ? ` · ${n(M.missing.length)} ناقص خارج الحساب` : ""}<br>
-      ${M.withApps ? "يشمل المباشر وكشوف هنقرستيشن وذا شفز" : `متوسط المباشر فقط؛ كشوف التطبيقات تغطي ${n(M.appsDays)} من ${cnt(M.closed, "يوم واحد", "يومين", "أيام", "يومًا")}`}</div>`;
+    h += `<div class="line n"><span class="avg">${n(MM.avg)}</span> من ${n(MM.target)} ريال يوميًا · ${MM.left ? `<span class="left">المتبقي ${n(MM.left)}</span>` : `فوق الهدف بـ ${n(MM.over)}`} · <span class="pct">تحقق ${n(MM.pct)}٪</span></div>
+      <div class="meter" role="img" aria-label="تحقق ${n(MM.pct)}٪ من الهدف"><i style="width:${MM.fill.toFixed(1)}%"></i></div>
+      <div class="foot n">من ${esc(dshort.format(new Date(M.from + "T12:00:00Z")))} إلى ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))} · ${cnt(M.closed, "يوم مقفل واحد", "يومان مقفلان", "أيام مقفلة", "يومًا مقفلًا")}${M.zero.length ? ` · منها ${n(M.zero.length)} بلا مبيعات` : ""}${M.missing.length ? ` · ${n(M.missing.length)} بلا بيانات ما انحسب` : ""}${M.withApps ? " · مع هنقرستيشن وذا شفز" : " · التطبيقات تنضاف لما تكتمل كشوفها"}</div>`;
   }
+  if (D.live && D.drawerPending) h += `<div class="pend">اليوم يدخل المتوسط بعد إقفاله · الدرج بانتظار عدّ الإقفال</div>`;
   h += `</section>`;
 
   // 4 — details by question
@@ -266,7 +303,7 @@ function render() {
     ["late", "وش اللي أخّر الطلبات؟", late.length ? orders(late.length) : "ولا طلب", lateBody],
   ];
   h += `<section class="qs">` + Q.map(([k, t, hint, fn]) => `<div class="q ${openQ === k ? "open" : ""}" data-q="${k}"><button aria-expanded="${openQ === k}" aria-controls="qb-${k}"><span>${t}</span><span class="k n">${hint}</span><span class="ar">⌄</span></button><div class="body" id="qb-${k}">${openQ === k ? fn() : ""}</div></div>`).join("") + `</section>`;
-  h += `<p class="notice">المبيعات شاملة الضريبة، بعد المرتجع وبدون رسوم التوصيل.${S && S.returns ? ` المرتجع المخصوم ${riyal(S.returns)}.` : ""}${S && S.appOrders ? ` طلبات التطبيقات في اللوحة (${n(S.appOrders)}) مبيعاتها من الكشوف.` : ""} هذي معاينة؛ الشاشة الحالية في /admin ما تغيّرت.</p>`;
+  h += `<p class="notice">المبيعات شاملة الضريبة، بعد المرتجع وبدون رسوم التوصيل.${S && S.returns ? ` المرتجع المخصوم ${riyal(S.returns)}.` : ""}${S && S.appOrders ? ` طلبات التطبيقات (${n(S.appOrders)}) تنحسب من كشوفها.` : ""}</p>`;
   $("app").innerHTML = h;
   wire();
   if ($("chart")) drawChart();
@@ -292,7 +329,7 @@ function hoursBody() {
   const H = data.hours || [];
   if (!H.length) return `<div class="empty">ما فيه طلبات لهذا اليوم.</div>`;
   const max = Math.max(...H.map(x => x.sales), 1), pk = H.slice().sort((a, b) => b.sales - a.sales)[0].h;
-  return `<div class="legend">طول العمود = المبيعات، والرقم داخله = عدد الطلبات. الساعة حسب وقت دخول الطلب.</div><div class="hours">` + H.map(x => `<div class="hr ${x.h === pk ? "peak" : ""}"><span class="h n">${hlabel(x.h)}</span><span class="b"><i style="width:${Math.max(4, 100 * x.sales / max)}%"></i><span class="n">${n(x.orders)}</span></span><span class="v n">${n(x.sales)}</span></div>`).join("") + `</div>`;
+  return `<div class="legend">طول العمود = المبيعات، والرقم داخله = عدد الطلبات. الساعة = وقت تسجيل الطلب.</div><div class="hours">` + H.map(x => `<div class="hr ${x.h === pk ? "peak" : ""}"><span class="h n">${hlabel(x.h)}</span><span class="b"><i style="width:${Math.max(4, 100 * x.sales / max)}%"></i><span class="n">${n(x.orders)}</span></span><span class="v n">${n(x.sales)}</span></div>`).join("") + `</div>`;
 }
 function lateBody() {
   const L = data.late || [];
@@ -312,7 +349,7 @@ function drawChart() {
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="المبيعات المتراكمة خلال الوردية، من ${tfmt(t0)} إلى ${tfmt(t1)}">
     <path d="${area}" fill="rgba(201,214,160,.16)"/><path d="${d}" fill="none" stroke="#c9d6a0" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
     <line id="cx" x1="0" x2="0" y1="4" y2="${H - 6}" stroke="#fff" stroke-width="1" opacity="0"/><circle id="cd" r="4.5" fill="#fff" opacity="0"/></svg>
-    <div class="tip n" id="ctip" hidden></div><div class="ax n"><span>${tfmt(t0)}</span><span>${tfmt(t1)}</span></div><div class="hint">المس الرسم لترى المبيعات حتى أي ساعة</div>`;
+    <div class="tip n" id="ctip" hidden></div><div class="ax n"><span>${tfmt(t0)}</span><span>${tfmt(t1)}</span></div>`;
   const svg = el.querySelector("svg"), tip = $("ctip"), cx = $("cx"), cd = $("cd");
   const at = e => {
     const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width;

@@ -539,6 +539,10 @@ t("2026-12-04 إدارة الجوال: المتوسط على الأيام الم
   assert.equal(dv.shiftState(R("13:10"), true), "live", "a counter sale starts the shift early");
   assert.equal(dv.shiftState(R("16:00"), false), "live"); assert.equal(dv.shiftState(R("23:50"), false), "live");
   assert.equal(dv.shiftState(Date.parse("2026-12-04T22:20:00Z"), false), "ended", "01:20 Riyadh = shift ended, waiting for the count");
+  const mm = dv.monthMeter((1996 + 1959 + 3026) / 3); // 1–3 Dec 2026 from «الملخص_التنفيذي»
+  assert.deepEqual([mm.avg, mm.target, mm.left, mm.pct], [2327, 3000, 673, 78], "٢٬٣٢٧ من ٣٬٠٠٠ · المتبقي ٦٧٣ · تحقق ٧٨٪");
+  assert.ok(Math.abs(mm.fill - 77.57) < 0.01, "the bar matches the share of the target");
+  assert.equal(dv.monthMeter(3300).over, 300); assert.equal(dv.monthMeter(3300).fill, 100); assert.equal(dv.monthMeter(null), null);
 });
 t("2026-12-04 صفحة /admin2 تنبني وسكربتها يترجم (تعليق // في نص سطر عطّل الصفحة كلها والاختبارات نجحت)", async () => {
   const fs = await import("node:fs"), vm = await import("node:vm");
@@ -549,6 +553,9 @@ t("2026-12-04 صفحة /admin2 تنبني وسكربتها يترجم (تعلي�
   const ctx = { document: { getElementById: () => ({ set onclick(v) {}, set onsubmit(v) {}, addEventListener() {}, focus() {}, innerHTML: "" }), addEventListener() {}, body: { classList: { contains: () => false } } },
     sessionStorage: { getItem: () => "" }, localStorage: { getItem: () => "" }, fetch: () => new Promise(() => {}), Intl, setInterval, clearInterval, console };
   vm.runInNewContext(js + "\n;globalThis.__X = typeof drawChart;", ctx); assert.equal(ctx.__X, "function");
+  const shown = html.replace(/<script>[\s\S]*?<\/script>/g, m => m.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "")).replace(/<style>[\s\S]*?<\/style>/g, "");
+  for (const w of ["/admin", "معاينة", "API", "op_day"]) assert.ok(!shown.includes(w), "no technical words on the owner's screen: " + w);
+  for (const w of ["قبل بدء الوردية", "الدرج بانتظار عدّ الإقفال", "وقت تسجيل الطلب", "يوميًا", "المتبقي", "تحقق"]) assert.ok(js.includes(w), w);
 });
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);

@@ -23,6 +23,12 @@ export function shiftState(now, executed) {
   return "live";
 }
 const r2 = x => Math.round(Number(x) * 100) / 100;
+// pure (tested): the month line «٢٬٣٢٧ من ٣٬٠٠٠ ريال يوميًا · المتبقي ٦٧٣ · تحقق ٧٨٪» — from the rounded average, so the shown numbers add up
+export function monthMeter(avg, target = TARGET) {
+  if (avg == null) return null;
+  const a = Math.round(avg), pct = Math.round(100 * a / target);
+  return { avg: a, target, pct, left: Math.max(0, target - a), over: Math.max(0, a - target), fill: Math.min(100, 100 * a / target) };
+}
 const hourOf = ms => (new Date(Number(ms) + 3 * 3600e3).getUTCHours());
 const hhmm = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16) : null;
 const mins = ms => Math.round(ms / 60e3);
@@ -126,7 +132,6 @@ export async function dayView(pool, d, apps, now = Date.now()) {
       due: hhmm(o.due), goal: ourDel ? `يخرج قبل الموعد بـ ${Number(o.travel_min) || 15} د` : "يجهز على الموعد", parts };
   }).filter(Boolean).sort((a, b) => b.m - a.m);
 
-  const s = split(orders);
   const a = appsFor(apps, d);
   // today: what was sold (closed «تم») apart from what is booked or still open; a closed day counts every live order as before
   const net = o => r2(Math.max(0, Number(o.total) - feeOf(o)));
@@ -139,6 +144,8 @@ export async function dayView(pool, d, apps, now = Date.now()) {
   const booked = live ? { value: r2(open.reduce((t, o) => t + net(o), 0)), orders: open.length, list: open.map(brief).sort((p2, q2) => (p2.due || 0) - (q2.due || 0)) } : null;
   const shown = live ? done : direct;
   const drawerPending = !!(dr && dr.started && dr.count == null);
+  const s = split(live ? done : orders); // today: channels and hours of what was sold, not of bookings
+  const month = monthAvg(days, apps, counted, upTo < m0 ? m0 : upTo);
   return {
     d, today, live, at: now, lastAt: lastAt || null,
     sales: x ? { direct: Number(x.sales) || 0, priced: Number(x.priced) || 0, avg: x.priced ? r2(x.sales / x.priced) : 0, returns: Number(x.returns) || 0, appOrders: Number(x.apps) || 0, cancelled: Number(x.cancelled) || 0 } : null,
@@ -146,7 +153,7 @@ export async function dayView(pool, d, apps, now = Date.now()) {
     shift, hours0: HOURS, executed, booked, drawerPending, curveBasis: "وقت تسجيل الطلب (والمحجوز من يوم قبل على موعده)",
     sold: shown.length <= 4 ? shown.map(brief).sort((p2, q2) => p2.t - q2.t) : null,
     curve: curve(live ? done : orders), cases: cases.sort((p, q2) => q2.weight - p.weight),
-    month: monthAvg(days, apps, counted, upTo < m0 ? m0 : upTo), channels: s.channels, hours: s.hours, late,
+    month: { ...month, meter: monthMeter(month.avg) }, channels: s.channels, hours: s.hours, late,
     checked: { orders: orders.length, drawer: !!(dr && dr.started), appsRead: !!apps },
   };
 }
