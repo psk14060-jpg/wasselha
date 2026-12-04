@@ -6,7 +6,7 @@ import { dayStats } from "./daystats.mjs";
 import { audit } from "./audit.mjs";
 import { weekSales, ownerOk } from "./weeksales.mjs";
 import { codeOk, codeSet, tvData, adminData, appsRows } from "./dash.mjs";
-import { dayView } from "./dayview.mjs";
+import { dayView, rangeView } from "./dayview.mjs";
 import { migratePurchases, googleCaller, pendingPurchases, markSaved } from "./purchases.mjs";
 import { normItemLines, linesSum, unpricedLines } from "./itemlines.mjs";
 import { fixTotal, fixOpenTotals } from "./totals.mjs";
@@ -519,7 +519,8 @@ const server = http.createServer(async (req, res) => {
       const bk = "dash:admin:" + clientIp(req), fails = buckets.get(bk);
       if (fails && Date.now() - fails.t < 15 * 60e3 && fails.n >= 10) return send(res, 429, { error: "محاولات كثيرة، جرّب بعد شوي" });
       if (!codeOk("admin", req.headers["x-dash-code"])) { limited(bk, 10, 15 * 60e3); console.log("dash: wrong admin code"); return send(res, 403, { error: "الرمز غير صحيح" }); }
-      try { return send(res, 200, await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows())); }
+      const range = String(url.searchParams.get("range") || "day");
+      try { return send(res, 200, range === "week" || range === "month" ? await rangeView(pool, range, String(url.searchParams.get("d") || ""), await appsRows()) : await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows())); }
       catch (e) { console.log("dayview: " + e.message); return send(res, 500, { error: "ما قدرت أجيب اليوم" }); }
     }
     if ((p === "/tv" || p === "/admin") && req.method === "GET") {

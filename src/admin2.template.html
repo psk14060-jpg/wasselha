@@ -197,6 +197,34 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .gate .err{color:var(--orange);min-height:22px;font-size:14px;margin-top:8px}
 .loading{color:var(--muted);text-align:center;padding:40px 0}
 @media (prefers-reduced-motion:reduce){.sheet,.scrim,.q > button .ar{transition:none}}
+/* يوم / أسبوع / شهر */
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin:10px 0 2px}
+.seg button{flex:1;min-height:42px;border-radius:9px;font-size:16px;font-weight:600;color:var(--muted)}
+.seg button[aria-selected="true"]{background:var(--paper);color:var(--olive);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.delta{font-size:15px;margin-top:8px;color:#e9eedb}
+.delta.up{color:#cfe3a0} .delta.down{color:#ffc9a0}
+.delta span{opacity:.8;font-size:13.5px}
+.bars{position:relative;display:flex;align-items:stretch;gap:4px;height:150px;margin:16px 0 4px;padding-bottom:22px}
+.bars.mo{gap:2px}
+.bars .bar{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0}
+.bars .col{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;border-radius:6px}
+.bars .col i{display:block;width:100%;max-width:34px;background:#c9d6a0;border-radius:5px 5px 2px 2px}
+.bars .bar.hit .col i{background:#e6efc6}
+.bars .bar.live .col i{background:repeating-linear-gradient(135deg,#c9d6a0 0 4px,rgba(201,214,160,.45) 4px 8px)}
+.bars .bar:active .col,.bars .bar:focus-visible .col{background:rgba(255,255,255,.08)}
+.bars .bar.fut .col{border:1px dashed rgba(201,214,160,.3)}
+.bars .dl{position:absolute;bottom:-20px;font-size:11.5px;color:var(--olive-hi);white-space:nowrap}
+.bars .bar{position:relative}
+.bars.mo .dl{font-size:11px}
+.bars.mo .bar.fut .col{border:0;background:rgba(255,255,255,.04)}
+.bars .tline{position:absolute;inset-inline:0;border-top:1.5px dashed rgba(255,255,255,.55);pointer-events:none;margin-bottom:22px}
+.bars .tline i{position:absolute;inset-inline-start:0;top:-18px;font-style:normal;font-size:11px;color:#fff;opacity:.8}
+.hero .stats.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hero .stats.s3 b{font-size:20px}
+.hero .stats.s3 span{font-size:13px}
+.extremes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.extremes button{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:start;display:grid;gap:1px;min-height:64px}
+.extremes span{font-size:13px;color:var(--muted)} .extremes b{font-size:15px} .extremes em{font-style:normal;font-weight:700;font-size:16px}
 </style>
 </head>
 <body>
@@ -207,7 +235,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 "use strict";
 const KEY = "mg_admin_code", LOGO = "{{LOGO}}";
 let code = ""; try { code = sessionStorage.getItem(KEY) || localStorage.getItem(KEY + "2") || ""; } catch {}
-let sel = null, data = null, openQ = null, timer = null;
+let sel = null, data = null, openQ = null, timer = null, mode = "day"; try { mode = sessionStorage.getItem("mg_admin2_mode") || "day"; } catch {}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const AR = new Intl.NumberFormat("ar-SA-u-nu-arab", { maximumFractionDigits: 0 });
@@ -238,11 +266,14 @@ function stop() { if (timer) { clearInterval(timer); timer = null; } }
 
 async function load(keep) {
   if (!code) return gate();
-  const r = await fetch("/api/dash/day" + (sel ? "?d=" + sel : ""), { headers: { "x-dash-code": code }, cache: "no-store" }).catch(() => null);
+  const qs = new URLSearchParams(); if (sel) qs.set("d", sel); if (mode !== "day") qs.set("range", mode);
+  const r = await fetch("/api/dash/day" + (qs.toString() ? "?" + qs : ""), { headers: { "x-dash-code": code }, cache: "no-store" }).catch(() => null);
   if (!r) { if (!keep) $("app").innerHTML = `<div class="loading">ما فيه اتصال. جرّب بعد شوي.</div>`; return; }
   if (r.status === 403 || r.status === 503 || r.status === 429) { const j = await r.json().catch(() => ({})); try { sessionStorage.removeItem(KEY); } catch {} code = ""; return gate(j.error || ""); }
   if (!r.ok) { if (!keep) $("app").innerHTML = `<div class="loading">ما قدرت أجيب اليوم.</div>`; return; }
-  data = await r.json(); sel = data.d; render();
+  data = await r.json(); sel = data.d;
+  if (data.kind) { data.sales = data.total ? { net: data.total.net, looseReturns: data.total.looseReturns } : null; data.apps = { status: "unread", rows: [] }; renderRange(); }
+  else render();
   stop(); if (data.live) timer = setInterval(() => { if (!document.hidden && !document.body.classList.contains("open-sheet")) load(true); }, 60e3);
 }
 
@@ -250,7 +281,7 @@ function render() {
   const D = data, S = D.sales;
   const open0 = hm(D.hours0 && D.hours0.open || "15:30");
   const state = !D.live ? "وردية مقفلة" : D.shift === "before" ? `الوردية تبدأ ${open0} بتوقيت الرياض` : D.shift === "ended" ? "انتهت الوردية · بانتظار عدّ الإقفال" : `الوردية جارية · آخر تحديث ${tfmt(D.at)}`;
-  let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b></div>
+  let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b></div>${segHtml()}
   <div class="datebar">
     <button class="nav" id="prev" aria-label="اليوم السابق" ${D.d <= FIRST ? "disabled" : ""}>›</button>
     <label class="pick ${D.live && D.shift === "live" ? "live" : ""}"><span class="dname">${esc(dayName(D.d))}</span><span class="state"><span class="dot"></span>${state}</span>
@@ -275,6 +306,7 @@ function render() {
     h += `<div class="big n">${n(S.net)}<small>ريال</small></div>`;
     if (S.returns) h += `<div class="recon n">الأصناف ${n(S.gross)} − المرتجع ${n(S.returns)} = ${n(S.net)} ريال</div>`;
     if (S.returns == null) h += `<div class="recon warn">تعذّر التحقق من المرتجع؛ الرقم قبل خصمه</div>`;
+    if (D.ref && D.ref.net > 0) h += deltaHtml(S.net, D.ref.net, `عن ${dayName(D.ref.d).split(" ")[0]} الماضي${D.ref.sameTime ? " لنفس الساعة" : ""}`);
     h += `<div class="stats n"><div><span>الطلبات</span><b>${n(S.orders)}</b></div><div><span>متوسط الفاتورة</span><b>${S.avg == null ? "—" : n(S.avg)}<small>ريال</small></b></div></div>`;
     if (!D.live || D.apps.status !== "unread") h += `<div class="apps">${appsLine()}</div>`;
     if (D.sold && D.sold.length) h += `<ul class="sold n">${D.sold.map(o => `<li><span>${tfmt(o.t)} · #${n(o.num)} ${esc(o.src)}</span><b>${n(o.value)} ريال</b></li>`).join("")}${(S.retList || []).map(r => `<li><span>${r.at ? tfmt(r.at) + " · " : ""}مرتجع${r.num ? ` #${n(r.num)}` : ""}</span><b>${sn(-r.amount)} ريال</b></li>`).join("")}</ul><div class="basis">الوقت = وقت تسجيل الطلب، والمرتجع وقت تسجيله</div>`;
@@ -313,7 +345,7 @@ function render() {
   if (!M) h += `<div class="empty">تعذّر التحقق من متوسط الشهر الحين.</div>`;
   else if (!MM) h += `<div class="empty">ما فيه أيام مقفلة في الشهر لين ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))}.</div>`;
   else {
-    h += `<div class="line n"><span class="avg">${n(MM.avg)}</span> من ${n(MM.target)} ريال يوميًا · ${MM.left ? `<span class="left">المتبقي ${n(MM.left)}</span>` : `فوق الهدف بـ ${n(MM.over)}`} · <span class="pct">تحقق ${n(MM.pct)}٪</span></div>
+    h += `<div class="line n"><span class="avg">${n(MM.avg)}</span> من ${n(MM.target)} ريال يوميًا · ${MM.left ? `<span class="left">المتبقي ${n(MM.left)}</span>` : `فوق الهدف بـ ${n(MM.over)}`} · <span class="pct">تحقق&nbsp;${n(MM.pct)}٪</span></div>
       <div class="meter" role="img" aria-label="تحقق ${n(MM.pct)}٪ من الهدف"><i style="width:${MM.fill.toFixed(1)}%"></i></div>
       <div class="foot n">من ${esc(dshort.format(new Date(M.from + "T12:00:00Z")))} إلى ${esc(dshort.format(new Date(M.to + "T12:00:00Z")))} · ${cnt(M.closed, "يوم مقفل واحد", "يومان مقفلان", "أيام مقفلة", "يومًا مقفلًا")}${M.zero.length ? ` · منها ${n(M.zero.length)} بلا مبيعات` : ""}${M.missing.length ? ` · ${n(M.missing.length)} بلا بيانات ما انحسب` : ""}${(M.matchDays || []).length ? ` · ${cnt(M.matchDays.length, "يوم واحد", "يومان", "أيام", "يومًا")} فيه طلبات تحتاج مطابقة، انحسب بالمسلّم بس` : ""}${M.withApps ? " · مع هنقرستيشن وذا شفز" : " · التطبيقات تنضاف لما تكتمل كشوفها"}</div>`;
   }
@@ -397,6 +429,7 @@ function drawChart() {
 }
 
 function wire() {
+  wireSeg();
   const go = d => { sel = d; openQ = null; $("app").querySelector(".hero")?.style.setProperty("opacity", ".55"); load(); };
   $("prev").onclick = () => go(addDays(data.d, -1));
   $("next").onclick = () => go(addDays(data.d, 1));
@@ -456,6 +489,62 @@ function openCase(i) {
 }
 function allCases() {
   sheet(head("الحالات المفتوحة") + data.cases.map((c, i) => `<button class="caseitem" data-case="${i}"><span>${esc(c.title)}<br><span class="n" style="color:var(--muted);font-size:13px">${toAr(esc(c.sub || ""))}</span></span><b class="n">${c.value == null ? "" : c.unit === "ريال" ? sn(c.value) : n(c.value)}</b></button>`).join(""));
+}
+// «لوحة تفاعلية» (Hassan 2026-12-04): يوم / أسبوع / شهر. The week and the month use the same one definition of a sale; each day is a bar that opens it.
+const segHtml = () => `<div class="seg" role="tablist" aria-label="الفترة">${[["day", "يوم"], ["week", "أسبوع"], ["month", "شهر"]].map(([k, t]) => `<button role="tab" data-mode="${k}" aria-selected="${mode === k}">${t}</button>`).join("")}</div>`;
+const pctDelta = (cur, prev) => prev > 0 ? Math.round(100 * (cur - prev) / prev) : null;
+const deltaHtml = (cur, prev, what) => { const p = pctDelta(cur, prev); if (p == null) return ""; return `<div class="delta n ${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${n(Math.abs(p))}٪ ${what} <span>(${n(prev)} ريال)</span></div>`; };
+function renderRange() {
+  const D = data, isW = D.kind === "week", T = D.total;
+  const label = isW ? `${dshort.format(new Date(D.from + "T12:00:00Z"))} – ${dshort.format(new Date(D.end + "T12:00:00Z"))}` : `${monthName(D.from.slice(0, 7))} ${AR.format(+D.from.slice(0, 4)).replace("٬", "")}`;
+  const state = D.live ? `${isW ? "الأسبوع" : "الشهر"} جاري · آخر تحديث ${tfmt(D.at)}` : `${isW ? "أسبوع" : "شهر"} مقفل`;
+  let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b></div>${segHtml()}
+  <div class="datebar">
+    <button class="nav" id="prev" aria-label="${isW ? "الأسبوع السابق" : "الشهر السابق"}" ${D.from <= FIRST ? "disabled" : ""}>›</button>
+    <div class="pick ${D.live ? "live" : ""}"><span class="dname n">${esc(label)}</span><span class="state"><span class="dot"></span>${state}</span></div>
+    <button class="nav" id="next" aria-label="${isW ? "الأسبوع التالي" : "الشهر التالي"}" ${D.end >= D.today ? "disabled" : ""}>‹</button>
+  </div>`;
+  if (!D.days) { $("app").innerHTML = h + `<section class="hero"><div class="big word">تعذّر التحقق من المبيعات</div></section>`; wireRange(); return; }
+  h += `<section class="hero" aria-label="مبيعات الفترة"><div class="lbl">مبيعات ${isW ? "الأسبوع" : "الشهر"} المنفّذة${D.live ? " حتى الآن" : ""}</div>
+    <div class="big n">${n(T.net)}<small>ريال</small></div>
+    <div class="stats s3 n"><div><span>الطلبات</span><b>${n(T.orders)}</b></div><div><span>متوسط الفاتورة</span><b>${T.avg == null ? "—" : n(T.avg)}<small>ريال</small></b></div><div><span>متوسط اليوم</span><b>${D.avgDay == null ? "—" : n(D.avgDay)}<small>ريال</small></b></div></div>`;
+  if (D.prev && D.prev.days > 0) h += deltaHtml(D.prev.cur, D.prev.net, `عن أول ${cnt(D.prev.days, "يوم", "يومين", "أيام", "يومًا")} من ${isW ? "الأسبوع" : "الشهر"} اللي قبله`);
+  h += `<div class="apps">${D.withApps ? `<span>مع التطبيقات <b class="n">${n(T.net + T.apps)}</b></span>` : `<span class="pend">كشوف التطبيقات ${T.appsDays ? `تغطي ${n(T.appsDays)} من ${n(D.days.length)} أيام` : "قيد الانتظار"}؛ الأرقام للمباشر</span>`}</div>`;
+  // the bars: one per day, first day on the right; the dashed line is the 3,000 target; a tap opens that day
+  const all = []; for (let x = D.from; x <= D.end; x = addDays(x, 1)) all.push(D.days.find(y => y.d === x) || { d: x, future: true });
+  const max = Math.max(D.target * 1.15, ...D.days.map(x => x.net));
+  h += `<div class="bars ${isW ? "wk" : "mo"}" role="list" aria-label="المبيعات يومًا بيوم"><span class="tline" style="bottom:${(100 * D.target / max).toFixed(1)}%"><i class="n">${n(D.target)}</i></span>`
+    + all.map(x => x.future ? `<span class="bar fut" role="listitem"><span class="col"></span><span class="dl n">${dlab(x.d, isW)}</span></span>`
+      : `<button class="bar ${x.live ? "live" : ""} ${x.net >= D.target ? "hit" : ""} ${!x.recorded ? "none" : ""}" data-day="${x.d}" role="listitem" aria-label="${esc(dayName(x.d))}: ${n(x.net)} ريال${x.live ? "، الوردية جارية" : ""}"><span class="col"><i style="height:${x.recorded ? Math.max(2, 100 * x.net / max).toFixed(1) : 0}%"></i></span><span class="dl n">${dlab(x.d, isW, x.live)}</span></button>`).join("") + `</div>
+    <div class="basis">كل عمود يوم؛ المسه يفتح تفاصيل اليوم. الخط المتقطع = هدف ${n(D.target)} ريال.${D.live ? " عمود اليوم فاتح لأن الوردية ما انقفلت." : ""}</div>`;
+  h += `</section>`;
+  if (D.best && D.low) h += `<div class="extremes n"><button data-day="${D.best.d}"><span>أعلى يوم</span><b>${esc(dayName(D.best.d))}</b><em>${n(D.best.net)} ريال</em></button><button data-day="${D.low.d}"><span>أقل يوم</span><b>${esc(dayName(D.low.d))}</b><em>${n(D.low.net)} ريال</em></button></div>`;
+  if (T.open) h += `<div class="case wait"><div class="t"><div class="ttl">طلبات ما انقفلت في الفترة: ${orders(T.open)}</div><div class="sub">ما انحسبت مبيعات. افتح يومها من الأعمدة للتفاصيل.</div></div></div>`;
+  const MM = D.meter;
+  if (MM) h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName(D.from.slice(0, 7))} اليومي${D.withApps ? "" : " · المبيعات المباشرة"}</h2>
+    <div class="line n"><span class="avg">${n(MM.avg)}</span> من ${n(MM.target)} ريال يوميًا · ${MM.left ? `<span class="left">المتبقي ${n(MM.left)}</span>` : `فوق الهدف بـ ${n(MM.over)}`} · <span class="pct">تحقق&nbsp;${n(MM.pct)}٪</span></div>
+    <div class="meter" role="img" aria-label="تحقق ${n(MM.pct)}٪ من الهدف"><i style="width:${MM.fill.toFixed(1)}%"></i></div>
+    <div class="foot n">${cnt(D.closedDays, "يوم مقفل واحد", "يومان مقفلان", "أيام مقفلة", "يومًا مقفلًا")}${D.live ? " · اليوم يدخل بعد إقفاله" : ""}</div></section>`;
+  const Q = [["src", `من وين جت مبيعات ${isW ? "الأسبوع" : "الشهر"}؟`, D.channels.length ? `${n(D.channels.length)} قنوات` : "", chBody], ["peak", "متى تكون الذروة؟", peakOf() ? `الذروة ${peakOf()}` : "", hoursBody]];
+  h += `<section class="qs">` + Q.map(([k, t, hint, fn]) => `<div class="q ${openQ === k ? "open" : ""}" data-q="${k}"><button aria-expanded="${openQ === k}"><span>${t}</span><span class="k n">${hint}</span><span class="ar">⌄</span></button><div class="body">${openQ === k ? fn() : ""}</div></div>`).join("") + `</section>`;
+  h += `<p class="notice">المبيعات = الطلبات المسلّمة، شاملة الضريبة، بعد المرتجع وبدون رسوم التوصيل. الساعة = وقت تسجيل الطلب.</p>`;
+  $("app").innerHTML = h;
+  wireRange();
+}
+// month: a label every 5 days (and today) so the numbers never run into each other
+const dlab = (d, isW, live) => { if (isW) return dayAbbr(d); const k = +d.slice(8); return k === 1 || k % 5 === 0 || live ? AR.format(k) : ""; };
+const dayAbbr = d => ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"][new Date(d + "T12:00:00Z").getUTCDay()];
+const shiftMonth = (d, k) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1 + k, 1)).toISOString().slice(0, 10);
+function wireRange() {
+  wireSeg();
+  const go = d => { sel = d; openQ = null; load(); };
+  $("prev").onclick = () => go(data.kind === "week" ? addDays(data.from, -7) : shiftMonth(data.from, -1));
+  $("next").onclick = () => go(data.kind === "week" ? addDays(data.from, 7) : shiftMonth(data.from, 1));
+  document.querySelectorAll("[data-day]").forEach(b => b.onclick = () => { mode = "day"; sel = b.dataset.day; openQ = null; load(); window.scrollTo({ top: 0 }); });
+  document.querySelectorAll(".q > button").forEach(b => b.onclick = () => { const k = b.parentNode.dataset.q; openQ = openQ === k ? null : k; renderRange(); });
+}
+function wireSeg() {
+  document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { if (mode === b.dataset.mode) return; mode = b.dataset.mode; openQ = null; try { sessionStorage.setItem("mg_admin2_mode", mode); } catch {} load(); });
 }
 load();
 </script>

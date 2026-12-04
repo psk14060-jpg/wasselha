@@ -610,5 +610,17 @@ t("2026-12-04 صفحة /admin2 تنبني وسكربتها يترجم (تعلي�
   for (const w of ["/admin", "معاينة", "API", "op_day"]) assert.ok(!shown.includes(w), "no technical words on the owner's screen: " + w);
   for (const w of ["قبل بدء الوردية", "الدرج بانتظار عدّ الإقفال", "وقت تسجيل الطلب", "يوميًا", "المتبقي", "تحقق"]) assert.ok(js.includes(w), w);
 });
+t("2026-12-04 لوحة تفاعلية: الأسبوع من الأحد والشهر من أوله، والمجاميع تجمع القنوات والساعات صح", async () => {
+  const dv = await import("../dayview.mjs");
+  assert.deepEqual(dv.rangeOf("week", "2026-12-03"), { from: "2026-11-29", to: "2026-12-05", prevFrom: "2026-11-22" });
+  assert.deepEqual(dv.rangeOf("month", "2026-12-03"), { from: "2026-12-01", to: "2026-12-31", prevFrom: "2026-11-01" });
+  assert.equal(dv.rangeOf("month", "2027-01-15").prevFrom, "2026-12-01");
+  const o = (id, src, total, day) => ({ id, num: id, op_day: day, source: src, status: "done", total, created: Date.parse(day + "T15:00:00Z"), due: Date.parse(day + "T15:30:00Z") });
+  const a = dv.ledger([o(1, "shop", 100, "2026-12-01"), o(2, "wa", 50, "2026-12-01")], []), b = dv.ledger([o(3, "shop", 30, "2026-12-02")], [{ order_id: 3, amount: 10 }]);
+  const T = dv.sumLedgers([a, b]);
+  assert.equal(T.net, 170); assert.equal(T.count, 3);
+  assert.equal(T.channels.reduce((s, c) => s + c.sales, 0), 170, "channels add up to the period total");
+  assert.equal(T.hours.reduce((s, h) => s + h.sales, 0), 170, "hours add up to the period total");
+});
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);

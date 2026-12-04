@@ -185,12 +185,20 @@ export async function dayView(pool, d, apps, now = Date.now()) {
 
   const a = appsFor(apps, d);
   const shift = live ? shiftState(now, !!(L && L.count)) : "closed";
+  // the same weekday last week; while the shift runs, only what was typed by the same clock time a week ago
+  const rd = addDays(d, -7), cut = live ? now - 7 * 864e5 : null;
+  let ref = null;
+  if (rd >= FIRST_DAY) {
+    const ro = await q("ref", "SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due FROM orders WHERE op_day=$1 AND status NOT IN ('pending','dismissed')", [rd]);
+    const rr = await q("ref", "SELECT order_id, order_num, amount, at FROM returns_waste WHERE kind='return' AND op_day=$1", [rd]);
+    if (ro && rr) { const RL = ledger(cut ? ro.filter(o => Number(o.created) <= cut) : ro, cut ? rr.filter(r => !r.at || Number(r.at) <= cut) : rr); ref = { d: rd, net: RL.net, orders: RL.count, sameTime: !!cut }; }
+  }
   const brief = o => ({ num: o.num, src: SRC[o.source] || o.source, status: o.status, t: tOf(o), due: Number(o.due) || null, value: net(o) });
   // open orders: bookings while the shift runs; once it ended, orders that need reconciling — never sales
   const openList = L ? L.open.map(brief).sort((p2, q2) => (p2.due || 0) - (q2.due || 0)) : [];
   const pending = L && L.open.length ? { kind: live && shift !== "ended" ? "booked" : "match", value: L.openValue, orders: L.open.length, list: openList } : null;
   return {
-    d, today, live, at: now, lastAt: lastAt || null, shift, hours0: HOURS,
+    d, today, live, at: now, lastAt: lastAt || null, shift, hours0: HOURS, ref,
     unread: [...unread],
     sales: L ? { net: L.net, gross: L.gross, returns: L.returns, orders: L.count, avg: L.avg, looseReturns: L.looseReturns, retList: L.retList, appOrders: L.appOrders } : null,
     apps: a, total: a.sales != null && L && L.returns != null ? r2(L.net + a.sales) : null,
@@ -201,5 +209,65 @@ export async function dayView(pool, d, apps, now = Date.now()) {
     month: month ? { ...month, meter: monthMeter(month.avg) } : null,
     channels: L ? L.channels : [], hours: L ? L.hours : [], late,
     checked: { orders: orders ? orders.length : null, drawer: drawer.state !== "unread" && drawer.state !== "none", appsRead: !!apps },
+  };
+}
+
+// «لوحة تفاعلية» (Hassan 2026-12-04: «تطوير /admin2 نفسها»): a week (Sunday → Saturday) or a month, by the same one definition of a sale,
+// day by day, against the period before it over the same number of days. Each day is a bar that opens that day.
+export const weekStartOf = d => addDays(d, -new Date(Date.parse(d + "T00:00:00Z")).getUTCDay());
+export function rangeOf(kind, d) {
+  if (kind === "week") { const from = weekStartOf(d); return { from, to: addDays(from, 6), prevFrom: addDays(from, -7) }; }
+  const from = d.slice(0, 8) + "01", next = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 1)).toISOString().slice(0, 10);
+  const prevFrom = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 2, 1)).toISOString().slice(0, 10);
+  return { from, to: addDays(next, -1), prevFrom };
+}
+// pure (tested): add up days of ledgers; channels and hours merged so they still add up to the period's total
+export function sumLedgers(list) {
+  const ch = {}, hr = {}; let net = 0, count = 0, loose = 0;
+  for (const L of list) {
+    net += L.net; count += L.count; loose += L.looseReturns || 0;
+    for (const c of L.channels) { const x = ch[c.key] ||= { key: c.key, name: c.name, orders: 0, gross: 0, returns: 0 }; x.orders += c.orders; x.gross += c.gross; x.returns += c.returns; }
+    for (const h of L.hours) { const x = hr[h.h] ||= { h: h.h, orders: 0, gross: 0, returns: 0 }; x.orders += h.orders; x.gross += h.gross; x.returns += h.returns; }
+  }
+  const fin = x => ({ ...x, gross: r2(x.gross), returns: r2(x.returns), sales: r2(x.gross - x.returns), avg: x.orders ? r2((x.gross - x.returns) / x.orders) : 0 });
+  return { net: r2(net), count, avg: count ? r2(net / count) : null, looseReturns: r2(loose),
+    channels: Object.values(ch).map(fin).sort((a, b) => b.sales - a.sales), hours: Object.values(hr).map(fin).sort((a, b) => ((a.h + 18) % 24) - ((b.h + 18) % 24)) };
+}
+
+export async function rangeView(pool, kind, d, apps, now = Date.now()) {
+  kind = kind === "month" ? "month" : "week";
+  const today = opDayOf(now);
+  if (!/^\d{4}-\d\d-\d\d$/.test(d) || d > today || d < FIRST_DAY) d = today;
+  const R = rangeOf(kind, d), from = R.from < FIRST_DAY ? FIRST_DAY : R.from, to = R.to > today ? today : R.to;
+  const span = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) - (to === today ? 1 : 0); // closed days elapsed − 1: the comparison leaves today's open shift out
+  const pFrom = R.prevFrom < FIRST_DAY ? FIRST_DAY : R.prevFrom, pTo = addDays(R.prevFrom, span);
+  const unread = new Set();
+  const q = (part, sql, p) => pool.query(sql, p).then(r => r.rows).catch(e => { unread.add(part); console.log(`rangeview: ${part}: ${e.message}`); return null; });
+  const lo = pFrom < from ? pFrom : from;
+  const orders = await q("sales", `SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due FROM orders
+    WHERE op_day BETWEEN $1 AND $2 AND status NOT IN ('pending','dismissed')`, [lo, to]);
+  const rets = await q("returns", "SELECT op_day::text AS op_day, order_id, order_num, amount, reason, at FROM returns_waste WHERE kind='return' AND op_day BETWEEN $1 AND $2", [lo, to]);
+  if (!apps) unread.add("apps");
+  if (!orders) return { kind, d, from, to, today, unread: [...unread], days: null };
+  const byDay = d2 => ledger(orders.filter(o => o.op_day === d2), (rets || []).filter(r => r.op_day === d2));
+  const days = [], Ls = [];
+  for (let x = from; x <= to; x = addDays(x, 1)) {
+    const L = byDay(x), a = appsFor(apps, x); Ls.push(L);
+    days.push({ d: x, net: L.net, orders: L.count, avg: L.avg, open: L.open.length, openValue: L.openValue, apps: a.sales, live: x === today, recorded: orders.some(o => o.op_day === x) });
+  }
+  const P = []; if (pTo >= pFrom && R.prevFrom >= FIRST_DAY) for (let x = pFrom; x <= pTo; x = addDays(x, 1)) P.push(byDay(x));
+  const T = sumLedgers(Ls), PT = P.length ? sumLedgers(P) : null;
+  const closed = days.filter(x => !x.live && x.recorded), withApps = closed.length > 0 && closed.every(x => x.apps != null);
+  const best = closed.length ? closed.reduce((a, b) => b.net > a.net ? b : a) : null, low = closed.length ? closed.reduce((a, b) => b.net < a.net ? b : a) : null;
+  const avgDay = closed.length ? r2(closed.reduce((s, x) => s + x.net + (withApps ? x.apps : 0), 0) / closed.length) : null;
+  return {
+    kind, d, from, to, end: R.to, today, live: to === today, at: now, unread: [...unread],
+    days, total: { net: T.net, orders: T.count, avg: T.avg, looseReturns: T.looseReturns, open: days.reduce((s, x) => s + x.open, 0),
+      apps: withApps ? r2(closed.reduce((s, x) => s + x.apps, 0)) : null, appsDays: days.filter(x => x.apps != null).length },
+    // the comparison: the closed days of this period against the same number of days of the period before
+    prev: PT && span >= 0 ? { from: pFrom, to: pTo, net: PT.net, orders: PT.count, avg: PT.avg, cur: r2(days.filter(x => !x.live).reduce((t, x) => t + x.net, 0)), days: span + 1 } : null,
+    closedDays: closed.length, avgDay, withApps, meter: kind === "month" ? monthMeter(avgDay) : null, target: TARGET,
+    best: best && closed.length > 1 ? { d: best.d, net: best.net } : null, low: low && closed.length > 1 ? { d: low.d, net: low.net } : null,
+    channels: T.channels, hours: T.hours,
   };
 }
