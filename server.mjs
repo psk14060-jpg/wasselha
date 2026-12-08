@@ -99,15 +99,6 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
-  // one-off (2026-12-08 21:15): do the raw website payloads of #2 #3 #12 carry a phone? keys + last 4 only; removed next commit
-  await pool.query("SELECT num, raw FROM orders WHERE op_day='2026-12-08' AND num IN (2,3,12) ORDER BY num").then(r => {
-    for (const o of r.rows) {
-      const flat = []; const walk = (v, k) => { if (v && typeof v === "object") for (const [kk, vv] of Object.entries(v)) walk(vv, k ? k + "." + kk : kk); else flat.push([k, v]); };
-      walk(o.raw || {}, "");
-      const ph = flat.filter(([k, v]) => /\d{8,}/.test(String(v).replace(/\D/g, "")) && String(v).replace(/\D/g, "").length <= 14).map(([k, v]) => `${k}=…${String(v).replace(/\D/g, "").slice(-4)}`);
-      console.log(`pendraw: #${o.num} keys=${flat.map(x => x[0]).join(",").slice(0, 300)} phones=${ph.join(" ") || "none"}`);
-    }
-  }).catch(e => console.log("pendraw: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
