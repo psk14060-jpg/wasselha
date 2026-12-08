@@ -99,15 +99,11 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
-  // one-off (2026-12-08 20:41): Hassan asks where #29, #30, #31 of today went — removed next commit (no phones)
-  await (async () => {
-    const hm = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16) : "-";
-    const { rows } = await pool.query("SELECT id, num, op_day::text AS d, source, type, status, total, created, due, cancel_reason, note FROM orders WHERE op_day IN ('2026-12-08','2026-12-09') AND num BETWEEN 26 AND 34 ORDER BY op_day, num");
-    for (const o of rows) {
-      const ev = (await pool.query("SELECT kind, to_status, at, by_name FROM order_events WHERE order_id=$1 ORDER BY at", [o.id]).catch(() => ({ rows: [] }))).rows;
-      console.log(`where: ${o.d} #${o.num} ${o.source} ${o.type} ${o.status} total=${o.total} in=${hm(o.created)} due=${o.due ? new Date(Number(o.due) + 3 * 3600e3).toISOString().slice(5, 16) : "-"} cancel=${o.cancel_reason || "-"} note=${String(o.note || "").slice(0, 60).replace(/\d{6,}/g, "…")} | ${ev.map(e => `${e.kind}${e.to_status ? ">" + e.to_status : ""}@${hm(e.at)}${e.by_name ? "(" + e.by_name + ")" : ""}`).join(" ")}`);
-    }
-  })().catch(e => console.log("where: " + e.message));
+  // one-off (2026-12-08 20:45): which of today's orders are not «done» — removed next commit
+  await pool.query("SELECT num, source, status, cancel_reason FROM orders WHERE op_day='2026-12-08' ORDER BY num").then(r => {
+    const by = {}; for (const o of r.rows) by[o.status] = (by[o.status] || 0) + 1;
+    console.log(`where2: ${r.rows.length} orders ${JSON.stringify(by)}; not done: ${r.rows.filter(o => o.status !== "done").map(o => `#${o.num} ${o.source} ${o.status}${o.cancel_reason ? " (" + o.cancel_reason + ")" : ""}`).join(", ")}`);
+  }).catch(e => console.log("where2: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
