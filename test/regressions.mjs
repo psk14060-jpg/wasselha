@@ -627,5 +627,15 @@ t("2026-12-04 حسن اعتمد الشاشة الجديدة: /admin تفتح ش�
   assert.ok(/p === "\/admin" \|\| p === "\/admin2"\) && req.method === "GET"\) \{[^\n]*admin2\.html/.test(src), "/admin serves admin2.html");
   assert.ok(/p === "\/admin-old"[^\n]*"admin\.html"/.test(src), "the old page stays reachable");
 });
+t("2026-12-08 الأكثر مبيعًا: من الطلبات المسلّمة بس، بالقيمة، والسطر الوحيد بدون سعر ياخذ باقي طلبه", async () => {
+  const dv = await import("../dayview.mjs");
+  const P = [{ name: "كباجي جبن سائل" }, { name: "فطائر مثلثة" }];
+  const sold = [{ id: 1, status: "done", source: "shop", total: 94, items: "2 × فطائر مثلثة 20 قطعة — 60 ريال\n1 × كباجي جبن سائل 20 قطعة — 34 ريال" },
+    { id: 2, status: "done", source: "wa", total: 45, delivery_fee: 5, type: "del", items: "1 × كباجي جبن سائل 20 قطعة" }];
+  const T = dv.topItems(sold, P);
+  assert.equal(T.list[0].name, "كباجي جبن سائل"); assert.equal(T.list[0].sales, 74, "34 + the unpriced line takes 45 − 5 delivery = 40");
+  assert.equal(T.list[0].boxes, 2); assert.equal(T.list[1].name, "فطائر مثلثة"); assert.equal(T.list[1].boxes, 2);
+  assert.equal(T.kinds, 2); assert.equal(T.sales, 134);
+});
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);

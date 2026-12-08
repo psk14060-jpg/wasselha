@@ -225,6 +225,25 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .extremes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .extremes button{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:start;display:grid;gap:1px;min-height:64px}
 .extremes span{font-size:13px;color:var(--muted)} .extremes b{font-size:15px} .extremes em{font-style:normal;font-weight:700;font-size:16px}
+/* الأكثر مبيعًا */
+.items .first{display:grid;gap:2px;margin:2px 0 12px}
+.items .first b{font-size:24px;line-height:1.2}
+.items .first span{color:var(--muted);font-size:14.5px}
+.irows{display:grid;gap:10px}
+.irow{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}
+.irow .ik{color:var(--muted);font-size:13px}
+.irow .in{font-weight:600;overflow-wrap:anywhere}
+.irow .iv{font-weight:700;white-space:nowrap}
+.irow .iv small{font-weight:500;color:var(--muted);font-size:12.5px}
+.irow .ib{grid-column:2/4;height:6px;background:var(--soft);border-radius:3px;overflow:hidden}
+.irow .ib i{display:block;height:100%;background:var(--olive-2);border-radius:3px}
+.irow .ix{grid-column:2/4;font-size:13px;color:var(--muted)}
+.dtop{display:grid;gap:0}
+.dt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;text-align:start;padding:10px 0;border-top:1px dashed var(--line);min-height:52px}
+.dt:first-child{border-top:0}
+.dt .dd{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.dt b{font-size:16px}
+.dt .dv{font-size:14px;color:var(--muted);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -339,6 +358,7 @@ function render() {
     h += `<div class="case calm"><div class="t"><div class="ttl">لا توجد حالات مفتوحة${D.live ? " إلى الآن" : ""}</div>${facts.length ? `<div class="sub">${facts.join(" · ")}</div>` : ""}</div></div>`;
   }
 
+  h += itemsHtml(D.items, D.live ? "اليوم حتى الآن" : "في هذا اليوم");
   // 3 — the month
   const M = D.month, MM = M && M.meter;
   h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName((M ? M.month : D.d.slice(0, 7)))} اليومي${M && !M.withApps ? " · المبيعات المباشرة" : ""}</h2>`;
@@ -494,6 +514,22 @@ function allCases() {
 const segHtml = () => `<div class="seg" role="tablist" aria-label="الفترة">${[["day", "يوم"], ["week", "أسبوع"], ["month", "شهر"]].map(([k, t]) => `<button role="tab" data-mode="${k}" aria-selected="${mode === k}">${t}</button>`).join("")}</div>`;
 const pctDelta = (cur, prev) => prev > 0 ? Math.round(100 * (cur - prev) / prev) : null;
 const deltaHtml = (cur, prev, what) => { const p = pctDelta(cur, prev); if (p == null) return ""; return `<div class="delta n ${p >= 0 ? "up" : "down"}">${p >= 0 ? "▲" : "▼"} ${n(Math.abs(p))}٪ ${what} <span>(${n(prev)} ريال)</span></div>`; };
+
+// «الأكثر مبيعًا» (Hassan 2026-12-08): the top kinds of the sold orders, by value, with boxes; same in day, week and month
+function itemsHtml(I, what) {
+  if (!I) return `<section class="sec items"><h2>الأكثر مبيعًا ${what}</h2><div class="empty">تعذّر التحقق من الأصناف</div></section>`;
+  if (!I.list.length) return `<section class="sec items"><h2>الأكثر مبيعًا ${what}</h2><div class="empty">ما فيه طلبات مسلّمة ${what}.</div></section>`;
+  const top = I.list.slice(0, 5), max = Math.max(...top.map(x => x.sales), 1), first = top[0];
+  return `<section class="sec items" aria-label="الأكثر مبيعًا"><h2>الأكثر مبيعًا ${what}</h2>
+    <div class="first n"><b>${esc(first.name)}</b><span>${n(first.sales)} ريال · ${cnt(first.boxes, "بوكس واحد", "بوكسان", "بوكسات", "بوكسًا")}${I.sales ? ` · ${n(100 * first.sales / I.sales)}٪ من قيمة الأصناف` : ""}</span></div>
+    <div class="irows">${top.map((x, i) => `<div class="irow n"><span class="ik">${n(i + 1)}</span><span class="in">${esc(x.name)}</span><span class="iv">${n(x.sales)}<small> ريال</small></span><span class="ib"><i style="width:${(100 * x.sales / max).toFixed(1)}%"></i></span><span class="ix">${cnt(x.boxes, "بوكس", "بوكسان", "بوكسات", "بوكسًا")} · ${orders(x.orders)}</span></div>`).join("")}</div>
+    ${I.kinds > 5 ? `<div class="foot n">من ${n(I.kinds)} أنواع انباعت</div>` : ""}</section>`;
+}
+function dailyTopHtml(days) {
+  const rows = days.filter(x => x.top);
+  if (!rows.length) return "";
+  return `<section class="sec items"><h2>الأول كل يوم</h2><div class="dtop">${rows.slice().reverse().map(x => `<button class="dt n" data-day="${x.d}"><span class="dd">${esc(dayName(x.d))}${x.live ? " · جارية" : ""}</span><b>${esc(x.top.name)}</b><span class="dv">${n(x.top.sales)} ريال · ${cnt(x.top.boxes, "بوكس", "بوكسان", "بوكسات", "بوكسًا")}</span></button>`).join("")}</div></section>`;
+}
 function renderRange() {
   const D = data, isW = D.kind === "week", T = D.total;
   const label = isW ? `${dshort.format(new Date(D.from + "T12:00:00Z"))} – ${dshort.format(new Date(D.end + "T12:00:00Z"))}` : `${monthName(D.from.slice(0, 7))} ${AR.format(+D.from.slice(0, 4)).replace("٬", "")}`;
@@ -520,6 +556,7 @@ function renderRange() {
   h += `</section>`;
   if (D.best && D.low) h += `<div class="extremes n"><button data-day="${D.best.d}"><span>أعلى يوم</span><b>${esc(dayName(D.best.d))}</b><em>${n(D.best.net)} ريال</em></button><button data-day="${D.low.d}"><span>أقل يوم</span><b>${esc(dayName(D.low.d))}</b><em>${n(D.low.net)} ريال</em></button></div>`;
   if (T.open) h += `<div class="case wait"><div class="t"><div class="ttl">طلبات ما انقفلت في الفترة: ${orders(T.open)}</div><div class="sub">ما انحسبت مبيعات. افتح يومها من الأعمدة للتفاصيل.</div></div></div>`;
+  h += itemsHtml(D.items, D.kind === "week" ? "في الأسبوع" : "في الشهر") + dailyTopHtml(D.days);
   const MM = D.meter;
   if (MM) h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName(D.from.slice(0, 7))} اليومي${D.withApps ? "" : " · المبيعات المباشرة"}</h2>
     <div class="line n"><span class="avg">${n(MM.avg)}</span> من ${n(MM.target)} ريال يوميًا · ${MM.left ? `<span class="left">المتبقي ${n(MM.left)}</span>` : `فوق الهدف بـ ${n(MM.over)}`} · <span class="pct">تحقق&nbsp;${n(MM.pct)}٪</span></div>

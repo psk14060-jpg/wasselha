@@ -8,7 +8,8 @@
 import { addDays, opDayOf } from "./dash.mjs";
 import { feeOf } from "./weeksales.mjs";
 import { drawerDetail, START as DRAWER_START } from "./drawer.mjs";
-import { picture } from "./today.mjs";
+import { picture, itemsOf } from "./today.mjs";
+import { getMenu } from "./menu.mjs";
 import { PLATFORMS } from "./decisions.mjs";
 
 const APPS = ["hunger", "keeta", "ninja", "chefz"];
@@ -107,6 +108,27 @@ export function monthDays(orders, returns) {
   for (const r of returns) at(r.op_day).r.push(r);
   return [...byDay].map(([d, x]) => { const L = ledger(x.o, x.r); return { d, orders: x.o.filter(o => LIVE.includes(o.status)).length, sales: L.net, open: L.open.length }; });
 }
+
+
+// «النوع الأكثر مبيعًا» (Hassan 2026-12-08: «كل يوم وفي الأسبوع والشهر»): items of the sold orders only (the one definition of a sale),
+// by product as the menu names it. A line keeps its written price; one unpriced line takes the rest of its order (as the sheet does);
+// otherwise an unpriced line counts boxes, not money. Returns are not split by item.
+export function topItems(sold, products = []) {
+  const m = new Map();
+  for (const o of sold) {
+    const lines = itemsOf(o.items, products), total = net(o);
+    const priced = lines.filter(l => l.priced), un = lines.filter(l => !l.priced);
+    const rest = r2(Math.max(0, total - priced.reduce((t, l) => t + l.value, 0)));
+    for (const l of lines) {
+      const v = l.priced ? l.value : un.length === 1 ? rest : 0;
+      const x = m.get(l.product) || { name: l.product, boxes: 0, sales: 0, orders: new Set() };
+      x.boxes += l.qty; x.sales += v; x.orders.add(String(o.id)); m.set(l.product, x);
+    }
+  }
+  const list = [...m.values()].map(x => ({ name: x.name, boxes: x.boxes, sales: r2(x.sales), orders: x.orders.size })).sort((a, b) => b.sales - a.sales || b.boxes - a.boxes);
+  return { list: list.slice(0, 10), kinds: list.length, sales: r2(list.reduce((t, x) => t + x.sales, 0)), boxes: list.reduce((t, x) => t + x.boxes, 0) };
+}
+const menuProducts = async () => (await getMenu().catch(() => null))?.products || [];
 
 export async function dayView(pool, d, apps, now = Date.now()) {
   const today = opDayOf(now);
@@ -207,7 +229,7 @@ export async function dayView(pool, d, apps, now = Date.now()) {
     sold: L && L.count && L.count <= 4 ? L.sold.map(brief).sort((p2, q2) => p2.t - q2.t) : null,
     curve: L ? L.curve : [], cases: cases.sort((p, q2) => q2.weight - p.weight), noPay: noPay.length,
     month: month ? { ...month, meter: monthMeter(month.avg) } : null,
-    channels: L ? L.channels : [], hours: L ? L.hours : [], late,
+    channels: L ? L.channels : [], hours: L ? L.hours : [], late, items: L ? topItems(L.sold, await menuProducts()) : null,
     checked: { orders: orders ? orders.length : null, drawer: drawer.state !== "unread" && drawer.state !== "none", appsRead: !!apps },
   };
 }
@@ -244,8 +266,9 @@ export async function rangeView(pool, kind, d, apps, now = Date.now()) {
   const unread = new Set();
   const q = (part, sql, p) => pool.query(sql, p).then(r => r.rows).catch(e => { unread.add(part); console.log(`rangeview: ${part}: ${e.message}`); return null; });
   const lo = pFrom < from ? pFrom : from;
-  const orders = await q("sales", `SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due FROM orders
+  const orders = await q("sales", `SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due, items FROM orders
     WHERE op_day BETWEEN $1 AND $2 AND status NOT IN ('pending','dismissed')`, [lo, to]);
+  const products = await menuProducts();
   const rets = await q("returns", "SELECT op_day::text AS op_day, order_id, order_num, amount, reason, at FROM returns_waste WHERE kind='return' AND op_day BETWEEN $1 AND $2", [lo, to]);
   if (!apps) unread.add("apps");
   if (!orders) return { kind, d, from, to, today, unread: [...unread], days: null };
@@ -253,7 +276,8 @@ export async function rangeView(pool, kind, d, apps, now = Date.now()) {
   const days = [], Ls = [];
   for (let x = from; x <= to; x = addDays(x, 1)) {
     const L = byDay(x), a = appsFor(apps, x); Ls.push(L);
-    days.push({ d: x, net: L.net, orders: L.count, avg: L.avg, open: L.open.length, openValue: L.openValue, apps: a.sales, live: x === today, recorded: orders.some(o => o.op_day === x) });
+    const top = topItems(L.sold, products).list[0] || null;
+    days.push({ d: x, net: L.net, orders: L.count, avg: L.avg, open: L.open.length, openValue: L.openValue, apps: a.sales, live: x === today, recorded: orders.some(o => o.op_day === x), top });
   }
   const P = []; if (pTo >= pFrom && R.prevFrom >= FIRST_DAY) for (let x = pFrom; x <= pTo; x = addDays(x, 1)) P.push(byDay(x));
   const T = sumLedgers(Ls), PT = P.length ? sumLedgers(P) : null;
@@ -268,6 +292,6 @@ export async function rangeView(pool, kind, d, apps, now = Date.now()) {
     prev: PT && span >= 0 ? { from: pFrom, to: pTo, net: PT.net, orders: PT.count, avg: PT.avg, cur: r2(days.filter(x => !x.live).reduce((t, x) => t + x.net, 0)), days: span + 1 } : null,
     closedDays: closed.length, avgDay, withApps, meter: kind === "month" ? monthMeter(avgDay) : null, target: TARGET,
     best: best && closed.length > 1 ? { d: best.d, net: best.net } : null, low: low && closed.length > 1 ? { d: low.d, net: low.net } : null,
-    channels: T.channels, hours: T.hours,
+    channels: T.channels, hours: T.hours, items: topItems(Ls.flatMap(L => L.sold), products),
   };
 }
