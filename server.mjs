@@ -99,11 +99,6 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
-  // one-off (2026-12-08 20:45): which of today's orders are not «done» — removed next commit
-  await pool.query("SELECT num, source, status, cancel_reason FROM orders WHERE op_day='2026-12-08' ORDER BY num").then(r => {
-    const by = {}; for (const o of r.rows) by[o.status] = (by[o.status] || 0) + 1;
-    console.log(`where2: ${r.rows.length} orders ${JSON.stringify(by)}; not done: ${r.rows.filter(o => o.status !== "done").map(o => `#${o.num} ${o.source} ${o.status}${o.cancel_reason ? " (" + o.cancel_reason + ")" : ""}`).join(", ")}`);
-  }).catch(e => console.log("where2: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
