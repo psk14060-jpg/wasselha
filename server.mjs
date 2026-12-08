@@ -189,6 +189,18 @@ async function migrate() {
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS entered_by TEXT");
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS heard TEXT");
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS prepaid BOOLEAN"); // Hassan 2026-11-19: paid before the order's time
+  // Hassan 2026-12-08 («اصلح هذه الثغرة»): a website order waiting for the shop's approval holds a temporary negative number, so unapproved
+  // ones leave no gaps on the board; the moment it leaves «pending» (approved, by any path) it takes the day's next number.
+  await pool.query(`CREATE OR REPLACE FUNCTION mg_live_num() RETURNS trigger AS $f$
+    BEGIN
+      IF NEW.num < 0 AND NEW.status NOT IN ('pending','dismissed') THEN
+        PERFORM pg_advisory_xact_lock(hashtext('day:' || NEW.op_day::text));
+        SELECT GREATEST(COALESCE(MAX(num), 0), 0) + 1 INTO NEW.num FROM orders WHERE op_day = NEW.op_day;
+      END IF;
+      RETURN NEW;
+    END $f$ LANGUAGE plpgsql`);
+  await pool.query("DROP TRIGGER IF EXISTS orders_live_num ON orders");
+  await pool.query("CREATE TRIGGER orders_live_num BEFORE INSERT OR UPDATE OF status, op_day ON orders FOR EACH ROW EXECUTE FUNCTION mg_live_num()");
   await migrateAdMentions(pool);
   // 2026-11-05 18:40: النايفية and العزيزية deliver free — open orders already booked there drop their fee (once)
   if (!(await pool.query("SELECT 1 FROM board_settings WHERE key='fix_free_areas_1105'")).rows.length) {
@@ -352,7 +364,8 @@ async function insertOrder(o) {
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["day:" + day]);
-    const { rows: [{ n }] } = await client.query("SELECT COALESCE(MAX(num),0)+1 AS n FROM orders WHERE op_day=$1", [day]);
+    const waiting = o.status === "pending" && o.source === "web"; // the customer screen's pending order keeps a real number: it is shown to the customer
+    const { rows: [{ n }] } = await client.query(waiting ? "SELECT LEAST(COALESCE(MIN(num),0),0)-1 AS n FROM orders WHERE op_day=$1" : "SELECT GREATEST(COALESCE(MAX(num),0),0)+1 AS n FROM orders WHERE op_day=$1", [day]);
     const now = Date.now();
     const { rows } = await client.query(
       `INSERT INTO orders (op_day,num,ref,source,type,status,name,phone,area,items,total,delivery_fee,note,due,created,updated,confirmed_at,raw,wa_from,raw_text,needs_review,app_ref,pay,entered_by,heard,prepaid)
@@ -470,7 +483,7 @@ const server = http.createServer(async (req, res) => {
         const o = await insertOrder(order);
         await applyGift(pool, o.id, order.note).catch(e => console.log("gift: " + e.message));
         console.log(`web order ${o.ref} #${o.num} day=${o.opDay}`);
-        return send(res, 201, { ok: true, ref: o.ref, num: o.num }, cors);
+        return send(res, 201, { ok: true, ref: o.ref, num: o.num > 0 ? o.num : null }, cors); // a waiting order has no board number yet (2026-12-08)
       } catch (e) {
         if (e.code === "23505") return send(res, 200, { ok: true, ref: order.ref, duplicate: true }, cors);
         throw e;
@@ -839,7 +852,8 @@ const server = http.createServer(async (req, res) => {
             try {
               await client.query("BEGIN");
               await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["day:" + nd]);
-              const { rows: [{ n }] } = await client.query("SELECT COALESCE(MAX(num),0)+1 AS n FROM orders WHERE op_day=$1", [nd]);
+              const neg = (await client.query("SELECT num < 0 AS neg FROM orders WHERE id=$1", [m[1]])).rows[0]?.neg;
+              const { rows: [{ n }] } = await client.query(neg ? "SELECT LEAST(COALESCE(MIN(num),0),0)-1 AS n FROM orders WHERE op_day=$1" : "SELECT GREATEST(COALESCE(MAX(num),0),0)+1 AS n FROM orders WHERE op_day=$1", [nd]);
               await client.query("UPDATE orders SET op_day=$1, num=$2 WHERE id=$3", [nd, n, m[1]]);
               await client.query("COMMIT");
             } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }

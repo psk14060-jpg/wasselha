@@ -385,7 +385,8 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
     }
   }
   if (pendingWeb) {
-    await pool.query(`UPDATE orders SET status='new', confirmed_at=$2, updated=$2 WHERE id=$1`, [pendingWeb.id, now]);
+    const nn = (await pool.query(`UPDATE orders SET status='new', confirmed_at=$2, updated=$2 WHERE id=$1 RETURNING num`, [pendingWeb.id, now])).rows[0];
+    if (nn) pendingWeb.num = nn.num; // a waiting website order takes its real number at approval (trigger mg_live_num)
     log(`wa: website order #${pendingWeb.num} approved`);
     // the customer chose «أقرب وقت» on the website: the kitchen's first free 10-minute gap from now (it may have been sent hours ago)
     const w = (await pool.query("SELECT type, area, raw, items FROM orders WHERE id=$1", [pendingWeb.id])).rows[0];

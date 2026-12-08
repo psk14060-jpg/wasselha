@@ -637,5 +637,12 @@ t("2026-12-08 الأكثر مبيعًا: من الطلبات المسلّمة ب
   assert.equal(T.list[0].boxes, 2); assert.equal(T.list[1].name, "فطائر مثلثة"); assert.equal(T.list[1].boxes, 2);
   assert.equal(T.kinds, 2); assert.equal(T.sales, 134);
 });
+t("2026-12-08 طلبات الموقع المعلّقة ما تاخذ رقم إلا بعد الاعتماد (#2 و#3 و#12 تركت فجوات)", async () => {
+  const fs = await import("node:fs"); const src = fs.readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+  assert.ok(/waiting = o\.status === "pending" && o\.source === "web"/.test(src), "waiting website orders get a temporary number");
+  assert.ok(src.includes("LEAST(COALESCE(MIN(num),0),0)-1"), "temporary numbers are negative");
+  assert.ok(src.includes("CREATE TRIGGER orders_live_num") && src.includes("NEW.num < 0 AND NEW.status NOT IN ('pending','dismissed')"), "approval by any path gives the next real number");
+  assert.ok(!/COALESCE\(MAX\(num\),0\)\+1/.test(src), "every live number skips the negative ones (GREATEST)");
+});
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);
