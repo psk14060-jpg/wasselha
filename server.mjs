@@ -99,12 +99,15 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
-  // one-off (2026-12-08 21:12): Hassan asks for the customers of pending website orders #2, #3, #12 — last 4 digits only in logs; removed next commit
-  await pool.query("SELECT num, name AS customer, phone, wa_from, total, created, due, type, area, items, ref AS ext_ref FROM orders WHERE op_day='2026-12-08' AND num IN (2,3,12) ORDER BY num").then(r => {
-    const l4 = v => { const d = String(v || "").replace(/\D/g, ""); return d ? "…" + d.slice(-4) : "-"; };
-    const hm = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16) : "-";
-    for (const o of r.rows) console.log(`pend: #${o.num} name=${String(o.customer || "-").slice(0, 20)} phone=${l4(o.phone)} wa=${l4(o.wa_from)} total=${o.total} in=${hm(o.created)} due=${hm(o.due)} ${o.type} area=${o.area || "-"} ref=${o.ext_ref || "-"} items=${String(o.items || "").replace(/\n/g, " / ").slice(0, 120)}`);
-  }).catch(e => console.log("pend: " + e.message));
+  // one-off (2026-12-08 21:15): do the raw website payloads of #2 #3 #12 carry a phone? keys + last 4 only; removed next commit
+  await pool.query("SELECT num, raw FROM orders WHERE op_day='2026-12-08' AND num IN (2,3,12) ORDER BY num").then(r => {
+    for (const o of r.rows) {
+      const flat = []; const walk = (v, k) => { if (v && typeof v === "object") for (const [kk, vv] of Object.entries(v)) walk(vv, k ? k + "." + kk : kk); else flat.push([k, v]); };
+      walk(o.raw || {}, "");
+      const ph = flat.filter(([k, v]) => /\d{8,}/.test(String(v).replace(/\D/g, "")) && String(v).replace(/\D/g, "").length <= 14).map(([k, v]) => `${k}=…${String(v).replace(/\D/g, "").slice(-4)}`);
+      console.log(`pendraw: #${o.num} keys=${flat.map(x => x[0]).join(",").slice(0, 300)} phones=${ph.join(" ") || "none"}`);
+    }
+  }).catch(e => console.log("pendraw: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
