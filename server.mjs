@@ -406,7 +406,8 @@ function fromWebPayload(b) {
   return {
     order: {
       ref, source: "web", type, status: "pending",
-      name: clip(b.name, 60), phone: "", area: type === "del" ? clip(b.area, 80) : "",
+      // Hassan 2026-12-08: the customer's phone when the website sends one, so an order that is never confirmed can still be followed up
+      name: clip(b.name, 60), phone: String(b.phone ?? "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[^\d+]/g, "").slice(0, 16), area: type === "del" ? clip(b.area, 80) : "",
       items: items.join("\n"), total: num(b.total), deliveryFee: num(b.deliveryFee),
       note: clip(b.notes, 300), due,
       raw: { asap: !!b.asap, timeLabel: clip(b.timeLabel, 40), dayText: clip(b.dayText, 40), ua: undefined },
