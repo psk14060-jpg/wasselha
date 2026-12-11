@@ -99,6 +99,18 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
+  // Hassan 2026-12-11 23:26: «حط رقم عبدالله صاحب الطلب 54 فالقائمة السوداء». Only the number goes on the list: the order itself is not
+  // cancelled or changed (it may have been delivered and paid). Added only if the name on #54 is عبدالله; logs keep the last 4 digits.
+  await (async () => {
+    const o = (await pool.query("SELECT id, num, name, phone, wa_from, status, type, source FROM orders WHERE op_day='2026-12-11' AND num=54")).rows[0];
+    if (!o) return console.log("black54: no #54 on 2026-12-11");
+    const k = keyOf(o.wa_from, o.phone);
+    if (!/عبد\s*الله|عبدالله|abdullah/i.test(o.name || "")) return console.log(`black54: #54 name is «${o.name || ""}» (${o.source} ${o.type} ${o.status}), not عبدالله — not added`);
+    if (!k) return console.log(`black54: #54 (${o.name}) has no phone number — not added`);
+    const r = await pool.query(`INSERT INTO blacklist (key, name, reason, order_num, op_day, created) VALUES ($1,$2,'بطلب حسن',54,'2026-12-11',$3)
+      ON CONFLICT (key) DO NOTHING RETURNING key`, [k, o.name || "", Date.now()]);
+    console.log(`black54: #54 (${o.name}, ${o.source} ${o.type} ${o.status}) …${k.slice(-4)} ${r.rowCount ? "added to the list" : "was already on the list"}`);
+  })().catch(e => console.log("black54: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
