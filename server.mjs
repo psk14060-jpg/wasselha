@@ -99,6 +99,14 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
+  // one-off (2026-12-11 18:48): Hassan asks when #5 of today was marked delivered — removed next commit (no phones)
+  await (async () => {
+    const hm = ms => ms ? new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 19) : "-";
+    const o = (await pool.query("SELECT id, num, source, type, status, total, created, due, out_at, travel_min, area FROM orders WHERE op_day='2026-12-11' AND num=5")).rows[0];
+    if (!o) return console.log("o5: no #5 today");
+    const ev = (await pool.query("SELECT kind, from_status, to_status, at FROM order_events WHERE order_id=$1 ORDER BY at", [o.id])).rows;
+    console.log(`o5: #5 ${o.source} ${o.type} ${o.status} total=${o.total} area=${o.area || "-"} travel=${o.travel_min ?? "-"} in=${hm(o.created)} due=${hm(o.due)} out_at=${hm(o.out_at)} | ${ev.map(e => `${e.kind}:${e.from_status || ""}>${e.to_status || ""}@${hm(e.at)}`).join(" ")}`);
+  })().catch(e => console.log("o5: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
