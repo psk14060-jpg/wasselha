@@ -99,16 +99,6 @@ async function migrate() {
   await migrateSupplies(pool);
   await migrateDrawer(pool);
   await import1201(pool).catch(e => console.log("import1201: " + e.message));
-  // Hassan 2026-12-13 20:11: «طلب 22 حطه فالقائمة السوداء» — only the number goes on the list, the order is untouched; removed next commit
-  await (async () => {
-    const o = (await pool.query("SELECT id, num, name, phone, wa_from, status, type, source FROM orders WHERE op_day='2026-12-13' AND num=22")).rows[0];
-    if (!o) return console.log("black22: no #22 on 2026-12-13");
-    const k = keyOf(o.wa_from, o.phone);
-    if (!k) return console.log(`black22: #22 (${o.name || "-"}, ${o.source} ${o.type} ${o.status}) has no phone number — not added`);
-    const r = await pool.query(`INSERT INTO blacklist (key, name, reason, order_num, op_day, created) VALUES ($1,$2,'بطلب حسن',22,'2026-12-13',$3)
-      ON CONFLICT (key) DO NOTHING RETURNING key`, [k, o.name || "", Date.now()]);
-    console.log(`black22: #22 (${o.name || "-"}, ${o.source} ${o.type} ${o.status}) …${k.slice(-4)} ${r.rowCount ? "added to the list" : "was already on the list"}`);
-  })().catch(e => console.log("black22: " + e.message));
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
