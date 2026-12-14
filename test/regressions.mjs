@@ -678,3 +678,16 @@ await Promise.all(pending);
 console.log(`\n${n} checks passed`);
 
 
+
+import {plan} from '../expenses.mjs';
+{
+ const hist=Object.fromEntries([9,10,11].map((n,i)=>['2026-'+String(n).padStart(2,'0'),{gas:{amount:100*i}}]));
+ const read=(d,e)=>plan('2026-12-'+d,'2026-12-'+e,[[],['البند','2026-11'],['الرواتب',10200]],hist);
+ const p=read('01','31');
+ assert.equal(p.values.gas,100);assert.equal(p.values.salaries,10200);
+ assert.equal(p.values.utilities,undefined);
+ hist['2026-12']={gas:{amount:310,ref:'bill'}};
+ assert.equal(read('01','13').values.gas,130);
+ assert.equal(read('14','31').values.gas,180);
+ assert.equal(plan('2026-11-30','2026-12-01',[],hist).values.gas,16.67);
+}

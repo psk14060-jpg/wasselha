@@ -1,3 +1,4 @@
+import {plan,variable} from './expenses.mjs';
 import {createHash} from 'node:crypto';
 import {ledger} from './dayview.mjs';
 import {feeOf} from './weeksales.mjs';
@@ -101,11 +102,13 @@ const invalid=error=>({error});
 export async function finance(pool,from,to,b=null,reader=read){
  const today=opDayOf(Date.now());
  if(!good(from)||!good(to)||from<'2026-10-31'||from>to||to>today||Date.parse(to)-Date.parse(from)>365*86400000)return invalid('اختر فترة صحيحة من بداية تشغيل اللوحة حتى يوم التشغيل الحالي، بحد أقصى ٣٦٦ يومًا');
- const [apps,menu,fallback]=await Promise.all([['مبيعات_التطبيقات','A2:I'],['المنيو والتكاليف','A2:E200'],['تكلفة_البضاعة','A15:C21']].map(a=>reader(...a).catch(()=>null)));
+ const [table,apps,menu,fallback]=await Promise.all([['الأرباح_والخسائر','1:24'],['مبيعات_التطبيقات','A2:I'],['المنيو والتكاليف','A2:E200'],['تكلفة_البضاعة','A15:C21']].map(a=>reader(...a).catch(()=>null)));
  await pool.query('CREATE TABLE IF NOT EXISTS mg_finance (id BIGSERIAL PRIMARY KEY, first_day date NOT NULL,last_day date NOT NULL, data jsonb NOT NULL, saved timestamptz DEFAULT now(), version int NOT NULL, UNIQUE(first_day,last_day,version))');
+ await pool.query('CREATE TABLE IF NOT EXISTS mg_month_cost (id BIGSERIAL PRIMARY KEY, month text NOT NULL, item text NOT NULL, amount numeric, ref text NOT NULL, saved timestamptz DEFAULT now())');
  const db=await pool.connect();
  try{
   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+  if(b)await db.query('LOCK TABLE mg_month_cost IN SHARE ROW EXCLUSIVE MODE');
   const rows=async q=>(await db.query(q,[from,to])).rows;
   const orders=await rows("SELECT id,num,op_day::text,source,type,status,total,delivery_fee,area,items,created,due,travel_min FROM orders WHERE op_day BETWEEN $1 AND $2 AND status NOT IN ('pending','dismissed','cancelled') ORDER BY id");
   const returns=await rows("SELECT id,op_day::text,order_id,order_num,amount,at FROM returns_waste WHERE op_day BETWEEN $1 AND $2 AND kind='return' ORDER BY id");
@@ -115,31 +118,53 @@ export async function finance(pool,from,to,b=null,reader=read){
     COALESCE((SELECT sum(amount) FROM pinv_payments WHERE inv_id=i.id),0) AS paid
     FROM pinvoices i JOIN suppliers s ON i.supplier_id=s.id WHERE i.inv_date BETWEEN $1 AND $2 ORDER BY i.id`);
   const r=review({orders,returns,invoices,counts,apps,menu,fallback,from,to});
+  const records=async()=>{const a={};
+   for(const x of (await db.query("SELECT DISTINCT ON (month,item) month,item,amount,ref,id FROM mg_month_cost WHERE month BETWEEN to_char($1::date-interval '3 months','YYYY-MM') AND to_char($2::date,'YYYY-MM') ORDER BY month,item,id DESC",[from,to])).rows)
+    (a[x.month]??={})[x.item]={amount:x.amount==null?null:Number(x.amount),ref:x.ref,id:x.id};
+   return a};
+  const base=r.fingerprint;
+  async function refresh(){
+   r.plan=plan(from,to,table,await records());
+   r.fingerprint=createHash('sha256').update(base+JSON.stringify(r.plan)).digest('hex');
+  }
+  await refresh();
   const history=await rows('SELECT data,version,saved FROM mg_finance WHERE first_day=$1 AND last_day=$2 ORDER BY version DESC LIMIT 12');
   const version=history[0]?.version||0;
   if(b){
    if(b.version!==version||b.fingerprint!==r.fingerprint)throw Error('stale');
+   if(b.bill){
+    const {month,item,amount,ref}=b.bill;
+    const n=amount===null?null:num(amount);
+    if(typeof month!=='string'||!good(month+'-01')||month>to.slice(0,7)||month<new Date(Date.UTC(+from.slice(0,4),+from.slice(5,7)-4,1)).toISOString().slice(0,7)||!variable.includes(item)||typeof ref!=='string'||!ref.trim()||ref.length>160||(amount!==null&&(n==null||n<0||n>1e9)))throw Error('invalid');
+    await db.query('INSERT INTO mg_month_cost(month,item,amount,ref) VALUES($1,$2,$3,$4)',[month,item,n==null?null:money(n),ref.trim()]);
+    await refresh();
+   }else{
    const v={};
    for(const k of Object.keys(fields)){
     const x=b.values?.[k];if(x==null||x==='')continue;
     const n=num(x);if(n==null||Math.abs(n)>1e9||(n<0&&!['directFees','due','bank'].includes(k)))throw Error('invalid');
     v[k]=money(n);
    }
-   const calc=calculate(v,r.sales);
+   const calc=calculate({...r.plan.values,...v},r.sales);
+   if(b.closed&&r.plan.rows.some(x=>variable.includes(x.key)&&!x.confirmed&&v[x.key]==null))throw Error('unverified');
    const note=String(b.note||'').trim().slice(0,500);
    if(b.closed&&(to>new Date(Date.now()-21*3600e3).toISOString().slice(0,10)||r.issues.length||Object.keys(v).length!==Object.keys(fields).length||calc.profit===null||!note||!b.confirmed))throw Error('incomplete');
-   const data={values:v,note,closed:!!b.closed,fingerprint:r.fingerprint,calc,sales:r.sales};
+   const data={allocation:r.plan.rows,values:v,note,closed:!!b.closed,fingerprint:r.fingerprint,calc,sales:r.sales};
    await db.query('INSERT INTO mg_finance(first_day,last_day,version,data) VALUES($1,$2,$3,$4)',[from,to,version+1,JSON.stringify(data)]);
    history.unshift({data,version:version+1,saved:new Date()});
+   }
   }
   await db.query('COMMIT');
   const last=history[0]?.data;
-  return {...r,history,fields,today,stale:!!last&&last.fingerprint!==r.fingerprint,calc:calculate(last?.values||{},r.sales),
-   reference:{salaries:10200,rent:25000/12,housing:1400,utilities:1000,net:240,ads:1200,owner:4000,subs:1000/12,permits:5000/12}};
+  const input=last?.values||{},merged={...r.plan.values,...input};
+  const estimated=r.plan.rows.some(x=>variable.includes(x.key)&&!x.confirmed&&input[x.key]==null);
+  return {...r,history,fields,today,estimated,missing:Object.keys(fields).filter(k=>merged[k]==null),
+   stale:!!last&&last.fingerprint!==r.fingerprint,calc:calculate(merged,r.sales)};
  }catch(e){
   await db.query('ROLLBACK');
   if(e.code==='23505'||e.message==='stale')return invalid('تغيّرت البيانات. أعد تحميل الفترة وراجعها');
   if(e.message==='invalid')return invalid('راجع المبالغ المدخلة');
+  if(e.message==='unverified')return invalid('لا يمكن إقفال مصروف متغير مقدّر أو ناقص. سجّل الفعلي في مصروفات الشهر أو تسوية الفترة');
   if(e.message==='incomplete')return invalid('الإقفال يتطلب فترة منتهية وحقولًا كاملة وتأكيد المطابقة ومرجعًا وحل الاستثناءات');
   throw e;
  }finally{db.release()}

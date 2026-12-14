@@ -24,6 +24,10 @@ const rr=await run(b);
 assert.equal(rr.calc.profit,85);assert.equal(rr.calc.vat,15);assert.equal(rr.calc.gap,10);
 assert.ok((await run(b)).error);
 assert.equal((await run()).stale,false);
+const bill={month:'2026-11',item:'gas',amount:'300',ref:'test'};
+const result=await run({bill,version:1,fingerprint:rr.fingerprint});
+assert.equal(result.plan.values.gas,10);assert.equal(result.stale,true);assert.equal(result.calc.profit,85);
+assert.ok((await run({bill,version:1,fingerprint:rr.fingerprint})).error);
 await db.exec("update orders set total=145 where id=1");
 assert.equal((await run()).stale,true);
 await db.close();console.log('finance integration passed')
