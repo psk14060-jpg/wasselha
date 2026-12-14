@@ -12,6 +12,7 @@ import { normItemLines, linesSum, unpricedLines } from "./itemlines.mjs";
 import { fixTotal, fixOpenTotals } from "./totals.mjs";
 import { migrateDrawer, drawerState, withdraw, countDrawer } from "./drawer.mjs";
 import { syncExec } from "./execsummary.mjs";
+import { finance } from "./finance.mjs";
 import { inventory } from "./inventory.mjs";
 import { migrateSupplies, suppliesState, addSupplier, saveInvoice, payCash, payOther, approveInvoice, deleteDraft, addPhoto, queueSync, invDate, syncSuppliesDay, import1201 } from "./supplies.mjs";
 import http from "node:http";
@@ -531,11 +532,22 @@ const server = http.createServer(async (req, res) => {
     // Hassan approved 2026-12-04 11:27 («اعتمدها»): /admin is now the mobile screen; /admin2 keeps working; the old page stays at /admin-old
     if ((p === "/admin" || p === "/admin2") && req.method === "GET") { res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", "admin2.html"))); }
     if (p === "/admin-old" && req.method === "GET") { res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", "admin.html"))); }
-    if (p === "/api/dash/day" && req.method === "GET") {
+    if (p === "/finance" && req.method === "GET") {
+      res.writeHead(200,pageHeaders);return res.end(fs.readFileSync(path.join(__dirname,"public","finance.html")));
+    }
+    if (p === "/api/dash/finance" || (p === "/api/dash/day" && req.method === "GET")) {
       if (!codeSet("admin")) return send(res, 503, { error: "رمز الإدارة ما انضبط بعد (OWNER_CODE في Render)" });
       const bk = "dash:admin:" + clientIp(req), fails = buckets.get(bk);
       if (fails && Date.now() - fails.t < 15 * 60e3 && fails.n >= 10) return send(res, 429, { error: "محاولات كثيرة، جرّب بعد شوي" });
       if (!codeOk("admin", req.headers["x-dash-code"])) { limited(bk, 10, 15 * 60e3); console.log("dash: wrong admin code"); return send(res, 403, { error: "الرمز غير صحيح" }); }
+      if(p==="/api/dash/finance"){
+        if(!["GET","POST"].includes(req.method))return send(res,405,{error:"method"});
+        if(req.method==="POST"&&req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(res,403,{error:"origin"});
+        try{
+          const data=await finance(pool,url.searchParams.get("from"),url.searchParams.get("to"),req.method==="POST"?await readBody(req):null);
+          return send(res,data.error?400:200,data);
+        }catch(e){console.error("finance:",e.code||e.name);return send(res,500,{error:"تعذّرت قراءة الحسابات أو حفظها. راجع السجل قبل المحاولة التالية"});}
+      }
       const range = String(url.searchParams.get("range") || "day");
       try { return send(res, 200, range === "week" || range === "month" ? await rangeView(pool, range, String(url.searchParams.get("d") || ""), await appsRows()) : await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows())); }
       catch (e) { console.log("dayview: " + e.message); return send(res, 500, { error: "ما قدرت أجيب اليوم" }); }
@@ -1076,4 +1088,5 @@ migrate().then(() => {
     }))
     .catch(e => console.log("day: " + e.message));
 }).catch(e => { console.error("migration failed", e); process.exit(1); });
+
 

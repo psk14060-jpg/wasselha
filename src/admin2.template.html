@@ -300,7 +300,7 @@ function render() {
   const D = data, S = D.sales;
   const open0 = hm(D.hours0 && D.hours0.open || "15:30");
   const state = !D.live ? "وردية مقفلة" : D.shift === "before" ? `الوردية تبدأ ${open0} بتوقيت الرياض` : D.shift === "ended" ? "انتهت الوردية · بانتظار عدّ الإقفال" : `الوردية جارية · آخر تحديث ${tfmt(D.at)}`;
-  let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b></div>${segHtml()}
+  let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b> · <a href="/finance" style="color:inherit;font-weight:bold">المحاسبة</a></div>${segHtml()}
   <div class="datebar">
     <button class="nav" id="prev" aria-label="اليوم السابق" ${D.d <= FIRST ? "disabled" : ""}>›</button>
     <label class="pick ${D.live && D.shift === "live" ? "live" : ""}"><span class="dname">${esc(dayName(D.d))}</span><span class="state"><span class="dot"></span>${state}</span>
@@ -534,7 +534,7 @@ function renderRange() {
   const D = data, isW = D.kind === "week", T = D.total;
   const label = isW ? `${dshort.format(new Date(D.from + "T12:00:00Z"))} – ${dshort.format(new Date(D.end + "T12:00:00Z"))}` : `${monthName(D.from.slice(0, 7))} ${AR.format(+D.from.slice(0, 4)).replace("٬", "")}`;
   const state = D.live ? `${isW ? "الأسبوع" : "الشهر"} جاري · آخر تحديث ${tfmt(D.at)}` : `${isW ? "أسبوع" : "شهر"} مقفل`;
-  let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b></div>${segHtml()}
+  let h = `<div class="crumb">مينيقيش / <b>إدارة الأحساء</b> · <a href="/finance" style="color:inherit;font-weight:bold">المحاسبة</a></div>${segHtml()}
   <div class="datebar">
     <button class="nav" id="prev" aria-label="${isW ? "الأسبوع السابق" : "الشهر السابق"}" ${D.from <= FIRST ? "disabled" : ""}>›</button>
     <div class="pick ${D.live ? "live" : ""}"><span class="dname n">${esc(label)}</span><span class="state"><span class="dot"></span>${state}</span></div>
@@ -587,3 +587,4 @@ load();
 </script>
 </body>
 </html>
+

@@ -1,0 +1,67 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مينيقيش • المحاسبة</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6ef;font:16px/1.6 Arial,Tahoma,sans-serif;color:#253520}
+main,header>div{margin:auto;max-width:1020px;padding:16px}header,.hero{background:#304324;color:#fff}header>div,.bar,.line{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header a{color:white;margin-left:auto}button,input,textarea{font:inherit;min-width:0;padding:10px 12px;border-radius:12px;color:inherit;border:1px solid #cbcfc1;background:white}button{font-weight:bold;cursor:pointer;color:#26391a}button:disabled{opacity:.5}button.primary{background:#476029;color:white;border:0}input,textarea{width:100%}textarea{resize:vertical}.bar label{flex:1;min-width:135px}.bar{align-items:end;margin:10px 0}
+h1{font-size:25px;margin:8px 0}h2,summary{font-size:18px;font-weight:bold;margin:0}summary{cursor:pointer}section,article,details{padding:17px;background:white;border-radius:18px;margin:12px 0;border:1px solid #e0e3d7}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr));gap:10px}.grid article{margin:0}strong{display:block;font-size:30px;line-height:1.25;margin:8px 0}.line{justify-content:space-between;border-bottom:1px solid #ebeee6;padding:8px 0}.line b{direction:ltr}small,p{color:#586451;font-size:14px}.hero small{color:#e5ebd8}.warn,#msg{background:#ffeed9;color:#8b3f13;border-radius:12px;padding:12px;margin:8px 0}#msg{position:sticky;top:2px;z-index:2}#msg:empty{display:none}label{display:block;font-size:15px}input{margin-top:5px}.grid label{display:flex;flex-direction:column;justify-content:flex-end}input[type=checkbox]{width:auto}input[type=date]{font-size:15px;padding:10px 4px}bdi{white-space:nowrap}a{color:inherit}button:hover{border-color:#52653c}
+</style>
+<header><div><a href="/admin">← إدارة الأحساء</a><b>مينيقيش　/　المحاسبة</b><button id="lock">قفل</button></div></header>
+<main><div id="msg" role="status"></div>
+<form id="login"><section><h1>حسابات الفرع</h1><label>رمز المالك<input type="password" id="pin" autocomplete="off" required></label><br><button class="primary">دخول</button></section></form>
+<div id="work" hidden><div class="bar"><button id="yday">أمس</button><button id="mtd">الشهر حتى أمس</button><button id="last">الشهر السابق</button></div>
+<form id="period" class="bar"><label>من<input type="date" id="from" required></label><label>إلى<input id="to" type="date" required></label><button class="primary">عرض</button></form>
+<div id="view"></div></div></main>
+<script>
+const $=id=>document.getElementById(id),fmt=x=>x==null?'غير متوفر':Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const line=(k,v)=>'<div class="line"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
+const amt=(k,v)=>line(k,fmt(v));
+const date=t=>new Date(t).toISOString().slice(0,10),y=date(Date.now()-21*3600e3),start=y.slice(0,8)+'01';
+let code='',busy=false,model,dirty=false;
+try{code=sessionStorage.getItem('mg_admin_code')||''}catch{}
+$('lock').onclick=()=>{try{sessionStorage.removeItem('mg_admin_code')}catch{}location.reload()};
+function period(a,b){if(busy||dirty&&!confirm('تجاهل التغييرات غير المحفوظة؟'))return;$('from').value=a;$('to').value=b;load()}
+$('yday').onclick=()=>period(y,y);$('mtd').onclick=()=>period(start,y);
+$('last').onclick=()=>{const end=date(Date.parse(start)-86400000);period(end.slice(0,8)+'01',end)};
+$('login').onsubmit=e=>{e.preventDefault();code=$('pin').value.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));period(start,y)};
+$('period').onsubmit=e=>{e.preventDefault();period($('from').value,$('to').value)};
+async function load(body){
+ if(busy)return;busy=true;$('msg').textContent='جارٍ التحقق…';
+ const a=$('from').value,b=$('to').value;
+ try{
+ if(body&&(a!==model.from||b!==model.to))throw Error('اضغط عرض أولًا لتغيير الفترة');
+ const r=await fetch('/api/dash/finance?from='+a+'&to='+b,{method:body?'POST':'GET',headers:{'x-dash-code':code,'content-type':'application/json'},cache:'no-store',body:body?JSON.stringify(body):undefined});
+ if(r.status===403){$('work').hidden=true;$('login').hidden=false;throw Error('تحقق من رمز المالك')}
+ const j=await r.json();if(!r.ok)throw Error(j.error||'تعذر التحقق');
+ model=j;dirty=false;$('pin').value='';$('login').hidden=true;$('work').hidden=false;render(j);
+ $('msg').textContent=body?'حُفظت المراجعة رقم '+j.history[0].version:'';
+ window.scrollTo(0,0)
+ }catch(e){$('msg').textContent=e.message||'تعذر الاتصال'}finally{busy=false}
+}
+const group={0:'التطبيقات والتحصيل',4:'تكلفة البضاعة بالجرد',7:'تكاليف البيع المباشر',8:'المصروفات المستحقة للفترة',19:'الضريبة'};
+function render(r){
+ const last=r.history[0]?.data,calc=r.calc,closed=last?.closed&&!r.stale;
+ let h='<h1>نتيجة التشغيل</h1><bdi>'+r.from+' — '+r.to+'</bdi> · '+r.days+' يوم';
+ h+='<section class="hero"><small>'+(closed?'إقفال إداري مؤكد من المالك':r.stale?'تغيّرت المصادر • أعد المطابقة':'مسودة • لا تعتمد النتيجة قبل المطابقة')+'</small><strong>'+(calc.profit==null?'النتيجة معلّقة':fmt(calc.profit)+' ريال')+'</strong>هامش التشغيل '+(calc.margin==null?'—':fmt(calc.margin)+'٪')+' · تعادل شامل الضريبة '+fmt(calc.target)+'</section>';
+ if(r.issues.length)h+='<div class="warn">'+r.issues.map(esc).join(' • ')+'</div>';
+ h+='<div class="grid"><article><b>المباشر بعد المرتجع</b><strong>'+fmt(r.sales)+'</strong>شامل الضريبة دون التوصيل'+amt('قبل المرتجع',r.gross)+amt('المرتجع',r.returns)+amt('الإيراد دون الضريبة',r.net)+line('الطلبات',r.count)+line('أيام عدّ الدرج',r.counted+' / '+r.days)+'</article>';
+ h+='<article><b>مشتريات معتمدة</b><strong>'+fmt(r.purchases)+'</strong>حسب تاريخ الفاتورة'+amt('ضريبة مسجلة فقط',r.invoiceVat)+amt('متبقي للموردين الآن',r.due)+'<p>للفواتير المختارة فقط. لا تدخل المشتريات كلها في تكلفة المبيعات.</p></article>';
+ h+='<article><b>تكلفة المباشر النظرية</b><strong>'+fmt(r.theory)+'</strong>'+line('طلبات مسعّرة بالكامل',r.covered+' / '+r.count)+amt('قيمة الطلبات المستبعدة',r.unpriced)+line('تغطية القيمة',r.coverage==null?'—':fmt(r.coverage)+'٪')+line('هامش المغطى النظري',r.theoryMargin==null?'—':fmt(r.theoryMargin)+'٪')+'<p>من الوصفات الدفترية للطلبات المسلّمة قبل المرتجع. الجزء الناقص مستبعد.</p></article></div>';
+ h+='<details><summary>تفصيل الأيام والموردين</summary>'+r.unmatched.map(([n,c])=>line('ناقص • '+n,c)).join('')+''+r.daily.map(d=>amt(d.date+' • '+d.count+' طلب',d.sales)).join('')+'<h2>رصيد كل فاتورة بعد السداد المسجل</h2>'+r.supplier.map(i=>amt(i.name+' • '+(i.no||'P'+i.id)+' • الإجمالي '+fmt(i.total),i.balance)).join('')+'</details>';
+ h+='<section><h2>كشوف التطبيقات</h2><p>الأرقام بسعر المنيو للمقارنة فقط. اعتمد صافي البيع من الكشف مرة واحدة في التسوية أدناه.</p>'+(r.appReadable?r.statement.map(s=>line(s.name+' • '+(s.conflict?'تداخل أو كشف يمتد خارج الفترة':s.days+' من '+r.days+' أيام'),fmt(s.sales))+amt('صافي المستحق بحسب الكشف',s.deposit)).join(''):'تعذرت قراءة الكشوف')+'</section>';
+ h+='<details><summary>مرجع المصاريف الشهرية من شيت ١٠ ديسمبر</summary>'+Object.entries(r.reference).map(([k,v])=>amt(r.fields[k],v)).join('')+'<p>مرجع تاريخي فقط، لا يشمل الغاز أو المصروفات الأخرى ولا يُخصم تلقائيًا.</p></details>';
+ h+='<section><h2>تسوية الفترة • ريال</h2><p>هذه ورقة مستقلة للفترة المحددة. لا تُجمع المسودات اليومية مع الشهرية. أدخل المبالغ المستحقة دون الضريبة القابلة للخصم. اترك المجهول فارغًا واكتب صفرًا للمؤكد فقط. لا تكرر التغليف والهدر أو رسوم المنصات. لا ينتج عن الحفظ أي دفع.</p><form id="sheet">';
+ Object.entries(r.fields).forEach(([k,v],i)=>{
+ if(group[i])h+=(i?'</div>':'')+'<h2>'+group[i]+'</h2><div class="grid">';
+ h+='<label>'+esc(v)+'<input inputmode="decimal" autocomplete="off" id="v_'+k+'" value="'+esc(last?.values?.[k])+'" placeholder="غير متوفر"></label>'
+ });
+ h+='</div><label>مصادر المطابقة وملاحظات الفروقات<textarea id="note" maxlength="500">'+esc(last?.note)+'</textarea></label><label><input type="checkbox" id="verified"> راجعت الإيرادات وكشوف كل القنوات والجرد والأعباء والضريبة وأسباب فرق التحصيل</label><div class="bar"><button class="primary" value="draft">حفظ وحساب</button><button value="close">إقفال إداري</button></div></form></section>';
+ h+='<section><h2>آخر حساب للفترة</h2>'+amt('المبيعات المجمعة شامل الضريبة',calc.sales)+amt('الإيراد دون الضريبة',calc.revenue)+amt('تكلفة المخزون المستهلك',calc.cost)+(calc.cost!==null&&calc.cost<0?'<b>راجع الجرد، الاستهلاك سالب</b>':'')+amt('المساهمة بعد تكاليف البيع',calc.contribution)+amt('المصاريف الدورية',calc.fixed)+amt('نتيجة التشغيل',calc.profit)+amt('مستحق التطبيقات ناقص التحصيل',calc.gap)+amt('ضريبة المخرجات التقديرية',calc.output)+amt('صافي الضريبة التقديري',calc.vat)+'<p>نموذج إدارة يفترض مبيعات خاضعة لـ١٥٪. التعادل يفترض ثبات نسبة المساهمة والمصاريف الدورية. لا تُخصم الضريبة مجددًا من الربح. لا يرسل إقرارًا ضريبيًا.</p></section>';
+ h+='<details><summary>آخر ١٢ مراجعة لنفس الفترة</summary>'+r.history.slice(0,12).map(x=>amt('#'+x.version+' '+(x.data.closed?'إقفال':'مسودة')+' • '+new Date(x.saved).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'})+' '+x.data.note,x.data.calc.profit)).join('')+'</details>';
+ $('view').innerHTML=h;$('sheet').oninput=()=>{dirty=true;$('msg').textContent='تعديل غير محفوظ • الأرقام أعلاه لآخر حساب'};
+ $('sheet').onsubmit=e=>{e.preventDefault();const closed=e.submitter?.value==='close';
+ if((closed||last?.closed)&&!confirm('حفظ إصدار جديد لنفس الفترة مع الاحتفاظ بالسجل السابق؟'))return;
+ const values=Object.fromEntries(Object.keys(r.fields).map(k=>[k,$('v_'+k).value.trim()]));
+ load({values,note:$('note').value,version:r.history[0]?.version||0,fingerprint:r.fingerprint,closed,confirmed:$('verified').checked})};
+}
+if(code)period(start,y)
+</script></html>

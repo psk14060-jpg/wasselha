@@ -658,6 +658,23 @@ t("المخزون: الوصفة تسري مستقبلاً ولا يخلط وحد
  assert.equal(result.materials[0].balance,980);
  assert.equal(result.issues.length,2);
 });
+import {calculate,statements} from '../finance.mjs';
+t('المالية: لا يتحول النقص إلى صفر ولا يخصم المخزون مرتين',()=>{
+ assert.equal(calculate({},115).profit,null);
+ const a=calculate({apps:0,start:30,buys:25,end:10,appFees:0,directFees:0},115);
+ assert.equal(a.contribution,55);assert.equal(a.vat,null);assert.equal(a.profit,null);
+});
+t('المالية: استبعاد التداخل والتمييز بين كشف صفري وكشف ناقص',()=>{
+ const d='2026-11-10',r=[d,'هنقرستيشن',0,0,0,0,0,d];
+ assert.equal(statements([r],d,d)[0].sales,0);
+ assert.equal(statements([],d,d)[0].sales,null);
+ assert.equal(statements([r,r],d,d)[0].conflict,true);
+});
+t('المالية: لا يظهر ربح مع استهلاك سالب، والتحصيل لا يدخل المبيعات',()=>{
+ const a=calculate({apps:115,start:0,buys:50,end:60,bank:100,due:120,appFees:20,directFees:0},115);
+ assert.equal(a.revenue,200);assert.equal(a.gap,20);assert.equal(a.contribution,null);
+});
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);
+
 
