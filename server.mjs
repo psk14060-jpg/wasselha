@@ -32,6 +32,23 @@ import { migrateLocation, neighbourhoodOf, findPoint, applyLocation } from "./lo
 import { migrateBlacklist, listBlacklist, markNoShow, recentPings, keyOf } from "./blacklist.mjs";
 import { migrateReports, startWeeklyJob, buildWeek, weekStartOf, customers } from "./reports.mjs";
 import { migratePrefs, startTasteJob, tasteReport } from "./prefs.mjs";
+import { read as readInventorySheet } from "./sheets.mjs";
+// Private dated snapshots are not stock movements. Never rebase live counts here.
+async function historicalInventory(){
+ const [header,...rows]=await readInventorySheet("الجرد_التاريخي","A1:I");
+ if(header?.[0]!=="تاريخ العد" || header[5]!=="وزن مبدئي كغ") throw Error("schema");
+ const unique=new Set(), result=[];
+ for(const row of rows){
+  if(!row.some(x=>x!==""&&x!=null))continue;
+  const [date,line,name,pack,original,kg,status,note,source]=row;
+  const id=JSON.stringify([date,source,line]);
+  if(!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isInteger(line)||!name||unique.has(id))throw Error("invalid record");
+  unique.add(id);
+  const weight=typeof kg==="number" && Number.isFinite(kg) && kg>=0 ? kg:null;
+  result.push({date,line,name,pack,original,weight,review:status!=="منقول"||weight===null,note});
+ }
+ return result;
+}
 import { startSheetJob, sheetState, syncDay } from "./sheets.mjs";
 import { suggestBatches, routeUrl } from "./batch.mjs";
 import { startKitchenModel, kitchenModel } from "./kitchenstats.mjs";
@@ -601,7 +618,7 @@ const server = http.createServer(async (req, res) => {
     }
     // «المشتريات» page (Hassan 2026-11-26): the worker's phone, same board login
     if ((p === "/inventory" || p === "/supplies") && req.method === "GET") {
-      if (!isAuthed(req)) { res.writeHead(302, { Location: "/login?next=supplies" }); return res.end(); }
+      if (!isAuthed(req)) { res.writeHead(302, { Location: p === "/inventory" ? "/login?next=inventory" : "/login?next=supplies" }); return res.end(); }
       res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", p === "/inventory" ? "inventory.html" : "supplies.html")));
     }
     // board page
@@ -714,6 +731,9 @@ const server = http.createServer(async (req, res) => {
         if(!["GET","POST"].includes(req.method))return send(res,405,{error:"method"});
         const result=await inventory(pool,req.method==="POST"?await readBody(req,65536):null);
         res.setHeader("Cache-Control","no-store");
+        if(req.method==="GET" && url.searchParams.get("history")==="1"){
+          result.archive=await historicalInventory().catch(()=>null);
+        }
         return send(res,result.error?400:200,result);
       }
       if (p === "/api/board/reports" && req.method === "GET") {
@@ -925,6 +945,7 @@ migrate().then(() => {
     } catch (e) { console.log("resync1201: " + e.message); }
   }, 30000);
   startTasteJob(pool);
+  if(process.env.GOOGLE_SA_JSON) setTimeout(()=>historicalInventory().then(rows=>console.log("inventory archive: rows="+rows.length+" review="+rows.filter(x=>x.review).length)).catch(()=>console.warn("inventory archive: unavailable")),5000);
   startSheetJob(pool); // shared Google Sheet between the agents
   startKitchenModel(pool); // measured prep times → «أقرب وقت»
   // every order we price ourselves: total = item lines + delivery (totals.mjs; #13 of 2026-11-15 stood at 16 instead of 26)
@@ -1088,5 +1109,3 @@ migrate().then(() => {
     }))
     .catch(e => console.log("day: " + e.message));
 }).catch(e => { console.error("migration failed", e); process.exit(1); });
-
-
