@@ -172,7 +172,61 @@ const cxMore = o => [hhmm(o.created), o.type === "del" ? "توصيل" : "است�
 export const PAY = { cash: "كاش", card: "شبكة", transfer: "تحويل", app: "تطبيق" };
 // O (منسق التنفيذ 2026-11-19, hospitality test): hours between the order coming in and the time the customer wants it — a booking made ahead
 const aheadH = o => o.created && o.due ? Math.max(0, Math.round((Number(o.due) - Number(o.created)) / 3600e3 * 10) / 10) : "";
-const salesMore = o => [(PAY[o.pay] || (APPS.includes(o.source) ? "تطبيق" : "غير محدد")) + (o.prepaid ? " (مدفوع مقدمًا)" : ""), o.entered_by || "", o.heard || "", aheadH(o)];
+const customerId = k => "C" + crypto.createHash("sha256").update(k).digest("hex").slice(0,8);
+export function salesCustomer(o) {
+  const k = keyOf(o.wa_from, o.phone);
+  return k && !APPS.includes(o.source) && o.status === "done" ? customerId(k) : "";
+}
+const crmHeaders = ["طلبات مباشرة صافية حتى أمس","صافي المباشر دون التوصيل حتى أمس","أول شراء مباشر","أول عودة بيوم مختلف","عودة خلال 14 يوم","شريحة المباشر","صافي أول 90 يوم"];
+export function customerMetrics(orders, today) {
+  const days = new Map();
+  let total = 0, count = 0;
+  const gap = (a,b) => (Date.parse(a)-Date.parse(b))/DAY;
+  for (const o of orders) {
+    const d = o.crm_day;
+    if (o.status !== "done" || APPS.includes(o.source) || d >= today) continue;
+    const net = Math.round((Number(o.total)-feeOfOrder(rowO(o))-Number(o.refunded))*100);
+    if (o.total == null || o.bad_return || !Number.isFinite(net) || net < 0)
+      return crmHeaders.map(()=>"غير محسوم");
+    if (!net) continue;
+    days.set(d,(days.get(d)||0)+net);
+    count++; total+=net;
+  }
+  if (!count) return [0,0,"","","","بلا شراء مباشر صافٍ",""];
+  const dates = [...days.keys()].sort(), [first,second] = dates;
+  const age = gap(today,first);
+  const repeat = second && gap(second,first)<=14 ? "نعم" : age>14 ? "لا" : "قيد المتابعة";
+  const kind = (second ? "عائد" : "يوم شراء واحد") + (gap(today,dates.at(-1))-1 >= LAPSE_DAYS ? " · منقطع" : "");
+  return [count,total/100,first,second||"",repeat,kind,
+    age>=90 ? dates.reduce((s,d)=>s+(gap(d,first)<90?days.get(d):0),0)/100 : "لم تكتمل الفترة"];
+}
+
+// Match historical item rows only by a unique operational day/number, channel and timestamp.
+// Never rewrite historical sales figures or infer identity from a phone suffix.
+export function crmLinks(rows,orders,today) {
+  const index = new Map(), data = [];
+  for (const o of orders) {
+    const key = o.crm_day+":"+o.num;
+    index.set(key,index.has(key)?null:o);
+  }
+  rows.forEach((r,i)=>{
+    if (!r[0] || r[0]>=today || !["تم","مرتجع"].includes(r[8])) return;
+    const o=index.get(r[0]+":"+r[2]);
+    if (!o || r[3] !== (SRC[o.source]||o.source) || (r[8]==="تم" && r[1]!==hhmm(o.created))) return;
+    const id=salesCustomer(o);
+    if (!id || r[15]===id) return;
+    if (r[15]) throw Error("CRM: conflicting sales ID");
+    data.push({range:"'المبيعات اليومية'!P"+(i+2),values:[[id]]});
+  });
+  return data;
+}
+async function crmHeader(tab,cell,name) {
+  const current=(await read(tab,cell))[0]?.[0];
+  if (current && current!==name) throw Error("CRM: occupied "+cell);
+  if (!current) await ensureHeader(tab,cell,name);
+}
+
+const salesMore = o => [(PAY[o.pay] || (APPS.includes(o.source) ? "تطبيق" : "غير محدد")) + (o.prepaid ? " (مدفوع مقدمًا)" : ""), o.entered_by || "", o.heard || "", aheadH(o), salesCustomer(o)];
 // J–K of «الإلغاء والتأخير»: real delivery minutes (left the shop → delivered) and the courier, for our own deliveries
 export function deliveryMore(o, ev) {
   if (o.type !== "del" || APPS.includes(o.source)) return ["", ""];
@@ -219,6 +273,7 @@ export async function syncDay(pool, day, log = console.log) {
   }
   await ensureHeader(T.sales, "K1", "وقت الاستلام المطلوب");
   for (const [c, t] of [["L1", "طريقة الدفع"], ["M1", "مدخل الطلب"], ["N1", "من وين عرفتنا"], ["O1", "ساعات بين دخول الطلب وموعده"]]) await ensureHeader(T.sales, c, t);
+  await crmHeader(T.sales,"P1","معرّف العميل");
   await deleteDate(T.sales, day);
   await append(T.sales, sales);
 
@@ -275,11 +330,21 @@ export async function purchaseGap(pool, log = console.log, now = Date.now()) {
 
 // ---------- write: customers (whole tab rewritten) ----------
 export async function syncCustomers(pool, log = console.log) {
-  const { rows } = await pool.query(`SELECT * FROM orders WHERE status NOT IN ('pending','dismissed','cancelled') ORDER BY due`);
+  const today = opDayOf(Date.now());
+  const { rows } = await pool.query(`SELECT o.*, o.op_day::text AS crm_day,
+    COALESCE(r.amount,0) AS refunded, r.bad AS bad_return FROM orders o
+    LEFT JOIN (SELECT order_id, SUM(amount) AS amount, bool_or(amount IS NULL OR amount<0) AS bad
+      FROM returns_waste WHERE kind='return' AND op_day<$1 GROUP BY order_id) r ON r.order_id=o.id
+    WHERE o.status NOT IN ('pending','dismissed','cancelled') ORDER BY o.due`,[today]);
+  const seen = new Map();
   const by = new Map();
   for (const o of rows) {
     const k = keyOf(o.wa_from, o.phone); if (!k || k.length < 11) continue;
     const c = by.get(k) || { k, n: 0, spend: 0, priced: 0, first: o.op_day, last: o.op_day, lastAt: 0, area: "", heard: "", lastBill: "", maxBill: 0, n30: 0 };
+    const id=customerId(k);
+    if (seen.has(id) && seen.get(id)!==k) throw Error("CRM: ID collision");
+    seen.set(id,k);
+    (c.orders ??= []).push(o);
     if (!c.heard && o.heard) c.heard = o.heard; // column I «المصدر» (وكيل التسويق 2026-11-17/18): the first «من وين عرفتنا» given
     c.n++;
     if (o.total != null) { const b = Math.max(0, Number(o.total) - feeOfOrder(rowO(o))); c.spend += b; c.priced++; c.lastBill = Math.round(b); c.maxBill = Math.max(c.maxBill, Math.round(b)); }
@@ -292,14 +357,21 @@ export async function syncCustomers(pool, log = console.log) {
   const out = [...by.values()].sort((a, b) => b.n - a.n || b.spend - a.spend).map(c => {
     const lapsed = (now - c.lastAt) / DAY >= LAPSE_DAYS;
     const kind = [c.n > 1 ? "متكرر" : "مرة واحدة", lapsed ? "منقطع" : ""].filter(Boolean).join(" · ");
-    return ["C" + crypto.createHash("sha256").update(c.k).digest("hex").slice(0, 8), c.k.slice(-4), c.n, dayStr(c.first), dayStr(c.last),
+    return [customerId(c.k), c.k.slice(-4), c.n, dayStr(c.first), dayStr(c.last),
       c.priced ? Math.round(c.spend / c.priced) : "", kind, c.area, c.heard,
       // J–M (حسن 2026-11-18: سجل العملاء مثل نقاط الولاء): all bills without delivery, last bill, biggest bill, orders in the last 30 days
-      Math.round(c.spend), c.lastBill, c.maxBill || "", c.n30];
+      Math.round(c.spend), c.lastBill, c.maxBill || "", c.n30, ...customerMetrics(c.orders,today)];
   });
   for (const [cell, t] of [["I1", "المصدر"], ["J1", "إجمالي المشتريات (بدون التوصيل)"], ["K1", "آخر فاتورة"], ["L1", "أعلى فاتورة"], ["M1", "طلبات آخر 30 يوم"]]) await ensureHeader(T.customers, cell, t);
-  await api("POST", `/values/${rng(T.customers, "A2:M")}:clear`, {});
-  if (out.length) await api("PUT", `/values/${rng(T.customers, "A2")}?valueInputOption=RAW`, { values: out });
+  if (!out.length) throw Error("CRM: empty customer read");
+  await crmHeader(T.sales,"P1","معرّف العميل");
+  for (const [i,name] of crmHeaders.entries()) await crmHeader(T.customers,"NOPQRST"[i]+"1",name);
+  const links=crmLinks(await read(T.sales,"A2:P"),rows,today);
+  for(let i=0;i<links.length;i+=500)
+    await api("POST","/values:batchUpdate",{valueInputOption:"RAW",data:links.slice(i,i+500)});
+  const old=(await read(T.customers,"A2:A")).length;
+  await api("PUT", `/values/${rng(T.customers, "A2")}?valueInputOption=RAW`, { values: out });
+  if(old>out.length) await api("POST", `/values/${rng(T.customers, "A"+(out.length+2)+":T"+(old+1))}:clear`, {});
   log(`sheet: customers rows=${out.length}`);
 }
 
