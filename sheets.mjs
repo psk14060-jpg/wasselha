@@ -330,7 +330,8 @@ export async function purchaseGap(pool, log = console.log, now = Date.now()) {
 
 // ---------- write: customers (whole tab rewritten) ----------
 export async function syncCustomers(pool, log = console.log) {
-  const today = opDayOf(Date.now());
+  // At 03:00 Riyadh the 02:00 export has closed yesterday, even before the 06:00 operational rollover.
+  const today = dateOf(Date.now());
   const { rows } = await pool.query(`SELECT o.*, o.op_day::text AS crm_day,
     COALESCE(r.amount,0) AS refunded, r.bad AS bad_return FROM orders o
     LEFT JOIN (SELECT order_id, SUM(amount) AS amount, bool_or(amount IS NULL OR amount<0) AS bad
@@ -469,9 +470,11 @@ export function startSheetJob(pool, log = console.log) {
       }
       const weekKey = dateOf(Date.now());
       // nightly since 2026-11-18 (was Sundays): the customers tab is now the customer ledger Hassan reads (orders, bills)
-      if ((r.getUTCHours() >= 3 && (await getS(pool, "sheet_customers_done")) !== weekKey) || !(await getS(pool, "sheet_customers_done")) || !(await getS(pool, "customers_v2"))) {
+      if (!(await getS(pool, "crm_link_v1")) || (r.getUTCHours() >= 3 && (await getS(pool, "sheet_customers_done")) !== weekKey) || !(await getS(pool, "sheet_customers_done")) || !(await getS(pool, "customers_v2"))) {
         await setS(pool, "customers_v2", Date.now());
-        await syncCustomers(pool, log); await setS(pool, "sheet_customers_done", weekKey);
+        await syncCustomers(pool, log);
+        await setS(pool, "crm_link_v1", true);
+        if (r.getUTCHours() >= 3) await setS(pool, "sheet_customers_done", weekKey);
       }
     } catch (e) { log("sheet: " + e.message); }
     finally { busy = false; }
