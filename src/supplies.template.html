@@ -68,6 +68,7 @@ input,select{border:1px solid #cfcdbf;border-radius:10px;padding:12px;font:inher
   <img src="{{LOGO}}" alt="مينيقيش">
   <div class="t"><b id="title">المشتريات</b><small id="sub">—</small></div>
   <button type="button" id="homeBtn" hidden>الرئيسية</button>
+  <a href="/inventory">المخزون</a>
   <a href="/" id="boardLink">اللوحة</a>
 </header>
 <div id="toast" class="toast" role="status" hidden></div>
@@ -75,7 +76,8 @@ input,select{border:1px solid #cfcdbf;border-radius:10px;padding:12px;font:inher
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const nOf=v=>{const x=parseFloat(String(v??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/,/g,""));return isFinite(x)?x:0;};
+const decimalText = v => String(v ?? "").trim().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/٫/g,".").replace(/[,٬](?=\d{3}(?:[,٬.]|$))/g,"").replace(",",".");
+const nOf = v => { const x=Number(decimalText(v)); return Number.isFinite(x)?x:0; };
 const r2=x=>Math.round(x*100)/100;
 const fmt=x=>Number(r2(x||0)).toLocaleString("en-US",{maximumFractionDigits:2});
 const vatOf=(t,reg)=>reg?r2(nOf(t)*15/115):0;
@@ -132,7 +134,7 @@ lines(){const s=sup(C.supplierId),tot=nOf(C.total),sum=r2(C.lines.reduce((a,l)=>
   const mt=!C.lines.length?"أضف الأصناف من تحت، أو ارجع وكمّل بالإجمالي بس":!tot?"اكتب إجمالي الفاتورة عشان نطابق":left>0?"متبقي "+fmt(left)+" ريال للمطابقة":left<0?"البنود أكثر من الفاتورة بـ "+fmt(-left)+" ريال":"مطابق للفاتورة";
   return `<div class="match ${C.lines.length&&tot&&!left?"ok":""}">مجموع البنود <span class="num">${fmt(sum)}</span> من <span class="num">${fmt(tot)}</span><b>${mt}</b></div>
   ${s.items.length?`<div class="muted">أصناف ${esc(s.name)} المعتادة: اضغط للإضافة</div><div class="chips">${s.items.map((it,k)=>`<button class="chip ${C.lines.some(l=>l.name===it.name)?"on":""}" data-chip="${k}">${esc(it.name)}</button>`).join("")}</div>`:""}
-  <div class="card"><div class="muted">صنف مو في القائمة</div><div class="row2"><input id="nlName" placeholder="اسم الصنف" autocomplete="off"><input id="nlUnit" placeholder="الوحدة (كرتون، كيس…)" autocomplete="off"></div><button class="btn" data-act="addline">+ إضافة سطر</button></div>
+  <div class="card"><div class="muted">صنف مو في القائمة</div><div class="row2"><input id="nlName" placeholder="اسم الصنف" autocomplete="off"><input id="nlUnit" placeholder="الوحدة (كرتون، كيس…)" autocomplete="off"></div><div class="row2"><label>محتوى العبوة<input id="nlFactor" inputmode="decimal" value="1"></label><label>وحدة المخزون<input id="nlBase" placeholder="غرام، حبة، مل"></label></div><button class="btn" data-act="addline">+ إضافة سطر</button></div>
   ${C.lines.map((l,i)=>{const sh=r2(nOf(l.billed)-nOf(l.received));return `<div class="line"><div class="h"><b>${esc(l.name)}</b><button class="x" data-del="${i}" aria-label="حذف ${esc(l.name)}">حذف</button></div>
     <div class="muted">${esc(l.unit)} = ${fmt(l.factor)} ${esc(l.base)} · يدخل المخزون ${fmt(nOf(l.received)*nOf(l.factor))} ${esc(l.base)}</div>
     <div class="row3"><label>مفوتر<input data-l="${i}" data-f="billed" value="${esc(l.billed)}" inputmode="decimal"></label><label>مستلم<input data-l="${i}" data-f="received" value="${esc(l.received)}" inputmode="decimal"></label><label>سعر العبوة<input data-l="${i}" data-f="price" value="${esc(l.price)}" inputmode="decimal"></label></div>
@@ -200,7 +202,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
   if(b.dataset.del!=null){C.lines.splice(+b.dataset.del,1);render();return;}
   if(b.dataset.open){const i=ST.invoices.find(x=>x.id===b.dataset.open);if(!i)return;C=fromInv(i);payKey=null;go(i.status==="draft"?"new":"pay");return;}
   const a=b.dataset.act;if(!a)return;
-  if(a==="addline"){const n=$("nlName").value.trim();if(!n){toast("اكتب اسم الصنف.");return;}C.lines.push({name:n,unit:$("nlUnit").value.trim()||"حبة",factor:1,base:$("nlUnit").value.trim()||"حبة",billed:"1",received:"1",price:""});render();return;}
+  if(a==="addline"){const n=$("nlName").value.trim();if(!n){toast("اكتب اسم الصنف.");return;}const k=nOf($("nlFactor").value),base=$("nlBase").value.trim();if(!(k>0)||(!base&&k!==1)){toast("راجع محتوى العبوة ووحدة المخزون");return;}C.lines.push({name:n,unit:$("nlUnit").value.trim()||"حبة",factor:k,base:base||$("nlUnit").value.trim()||"حبة",billed:"1",received:"1",price:""});render();return;}
   act(async()=>{
     if(a==="addsup"){const j=await api("/supplier",{name:$("sName").value,vat:$("sVat").value,vatRegistered:$("sReg").checked});await load();C=blank(j.id);go("new");toast("انضاف المورد.",true);return;}
     if(a==="withdraw"){const v=nOf($("wdAmt").value);if(!(v>0)){toast("اكتب المبلغ.");return;}if(!me()){toast("اكتب اسمك في الصفحة الرئيسية أول.");return;}
@@ -223,3 +225,4 @@ load().then(async()=>{if(location.hash==="#drawer"&&me()){await loadDrawer();V="
 </script>
 </body>
 </html>
+

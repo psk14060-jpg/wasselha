@@ -5,7 +5,8 @@
 import { api, append, read, resetSheetIds, deleteDate } from "./sheets.mjs";
 
 const r2 = x => Math.round(Number(x) * 100) / 100;
-const nOf = v => { const x = parseFloat(String(v ?? "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/,/g, "")); return isFinite(x) ? x : 0; };
+const decimalText = v => String(v ?? "").trim().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/٫/g,".").replace(/[,٬](?=\d{3}(?:[,٬.]|$))/g,"").replace(",",".");
+const nOf = v => { const x=Number(decimalText(v)); return Number.isFinite(x)?x:0; };
 const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
 export const opDayOf = ms => new Date(ms + 3 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10);
 
@@ -22,7 +23,7 @@ export function cleanLines(lines) {
 export function receipt(lines) {
   const stock = [], short = [];
   for (const l of lines || []) {
-    if (l.received > 0) stock.push({ item: l.name, qty: r2(l.received * l.factor), base: l.base });
+    if (l.received > 0) stock.push({ item: l.name, qty: Math.round(l.received * l.factor * 1e6)/1e6, base: l.base });
     if (l.received < l.billed) short.push(`${r2(l.billed - l.received)} ${l.unit} ${l.name}`);
   }
   return { stock, short };
@@ -114,9 +115,12 @@ export async function addSupplier(pool, b) {
 export async function saveInvoice(pool, b, now = Date.now()) {
   const sup = (await pool.query("SELECT * FROM suppliers WHERE id=$1", [Number(b.supplierId)])).rows[0];
   if (!sup) return { error: "اختر المورد" };
+  if(b.lines?.some(l=>l.received!=null && String(l.received).trim()===""))return {error:"حدد المستلم، واكتب صفرًا إذا لم يصل الصنف"};
   const no = clip(b.no, 40), date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date)) ? String(b.date) : opDayOf(now);
   const total = b.total === "" || b.total == null ? null : r2(nOf(b.total));
   const vat = b.vat === "" || b.vat == null ? (total == null ? null : vatOf(total, sup.vat_registered)) : r2(nOf(b.vat));
+  if (b.lines?.length > 60) return {error:"قسّم الفاتورة أو راجع عدد السطور قبل الحفظ"};
+  if (b.lines?.some(l => [l.billed,l.received,l.factor,l.price].some(v => v!=null && v!=="" && !/^\d+(?:\.\d+)?$/.test(decimalText(v))) || (l.factor!=null && !(nOf(l.factor)>0)))) return {error:"راجع الأرقام ومعامل التحويل في سطور الفاتورة"};
   const lines = cleanLines(b.lines), by = clip(b.enteredBy, 30);
   try {
     if (b.id) {
@@ -166,14 +170,35 @@ export async function payOther(pool, id, b, now = Date.now()) {
 
 // approve: draft → done once (the UPDATE … WHERE status='draft' is the guard); stock enters with the received quantities
 export async function approveInvoice(pool, id, now = Date.now()) {
-  const i = await getInv(pool, id);
-  if (!i) return { error: "الفاتورة غير موجودة" };
-  if (i.total == null || !(Number(i.total) > 0)) return { error: "اكتب إجمالي الفاتورة قبل الاعتماد" };
-  const { stock, short } = receipt(i.lines || []);
-  const u = await pool.query("UPDATE pinvoices SET status='done', approved_at=$2, shortages=$3, updated=$2 WHERE id=$1 AND status='draft' RETURNING id", [id, now, JSON.stringify(short)]);
-  if (!u.rows.length) return { changed: false, invoice: await one(pool, id) };
-  for (const s of stock) await pool.query("INSERT INTO stock_moves (inv_id, item, qty, base, at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (inv_id, item) DO NOTHING", [id, s.item, s.qty, s.base, now]);
-  return { changed: true, invoice: await one(pool, id) };
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const i = (await db.query("SELECT * FROM pinvoices WHERE id=$1 FOR UPDATE",[id])).rows[0];
+    const reject = async error => { await db.query("ROLLBACK"); return {error}; };
+    if (!i) return await reject("الفاتورة غير موجودة");
+    if (i.status !== "draft") {
+      await db.query("ROLLBACK");
+      return {changed:false,invoice:await one(db,id)};
+    }
+    if (!(Number(i.total)>0)) return await reject("اكتب إجمالي الفاتورة قبل الاعتماد");
+    const lines=i.lines||[];
+    const merged=new Map();
+    for(const l of lines){
+      if(!l.name || !l.base || !(l.factor>0 && l.billed>0 && l.received>=0 && l.received<=l.billed))
+        return await reject("راجع الكمية المستلمة والمفوترة ومعامل التحويل");
+      const prev=merged.get(l.name);
+      if(prev && prev.base!==l.base) return await reject("وحّد وحدة المخزون للصنف المكرر: "+l.name);
+      merged.set(l.name,{base:l.base,qty:(prev?.qty||0)+l.received*l.factor});
+    }
+    const {short}=receipt(lines);
+    await db.query("UPDATE pinvoices SET status='done', approved_at=$2, shortages=$3, updated=$2 WHERE id=$1",[id,now,JSON.stringify(short)]);
+    for(const [name,s] of merged) if(s.qty>0)
+      await db.query("INSERT INTO stock_moves (inv_id,item,qty,base,at) VALUES ($1,$2,$3,$4,$5)",[id,name,+s.qty.toFixed(6),s.base,now]);
+    const invoice=await one(db,id);
+    await db.query("COMMIT");
+    return {changed:true,invoice};
+  } catch(e){await db.query("ROLLBACK");throw e;} finally {db.release();}
+
 }
 export async function deleteDraft(pool, id) {
   const paid = (await pool.query("SELECT (SELECT count(*) FROM cash_moves WHERE inv_id=$1) + (SELECT count(*) FROM pinv_payments WHERE inv_id=$1) AS n", [id])).rows[0].n;
@@ -267,3 +292,4 @@ export async function import1201(pool, log = console.log) {
   log(`import1201: ${n} invoices from 26 Nov photos`);
   return n;
 }
+

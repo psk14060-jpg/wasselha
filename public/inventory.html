@@ -1,0 +1,72 @@
+<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>المخزون · مينيقيش</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6ed;color:#26351f;font:16px/1.6 Tahoma,Arial;overflow-wrap:anywhere}
+header{background:#34451f;color:white}header div,main{max-width:990px;padding:18px;margin:auto}header div,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}a{color:inherit;margin-inline-start:auto}
+h1{font-size:26px;margin:12px 0}small,p{color:#546050}button,input,select{font:inherit;color:inherit;border-radius:12px;padding:10px 14px;border:1px solid #c7ccb9;min-height:46px;min-width:0;background:white}
+input,select{width:100%;margin:4px 0 12px}button{cursor:pointer;font-weight:bold}button[type=submit],button.active{background:#465925;color:white;border:0}button:disabled{opacity:.6}
+section,details,article{padding:18px;border:1px solid #dedfce;border-radius:18px;background:white;margin:12px 0}section{max-width:620px}
+summary{cursor:pointer;font-weight:bold}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}.grid article{margin:0}
+strong{font-size:27px;display:block}.warn,#msg{color:#9c380d;font-weight:bold}#msg{position:sticky;top:0;background:#fff2d9;padding:8px;z-index:3}#msg:empty{display:none}nav button{padding:8px 12px}
+.line{display:grid;grid-template-columns:1fr 30% 48px;gap:6px;align-items:start}li{margin-bottom:8px}hr{border:0;border-top:1px solid #ddd}
+</style>
+<header><div><b>مينيقيش　/　المخزون</b><a href="/supplies">المشتريات ←</a></div></header>
+<main><div id="msg" role="status"></div>
+<section id="login"><h1>مخزون الأحساء</h1><form id="unlock"><label>رمز المالك<input id="code" type="password" required autocomplete="off"></label><button type="submit">دخول</button></form></section>
+<div id="app" hidden><nav id="tabs"></nav><div id="pane"></div></div></main>
+<script>
+const $=id=>document.getElementById(id), esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const num=t=>Number(String(t).trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.')||'NaN');
+let key='',s,page=0,busy=false;
+const names=['الأرصدة','الجرد','الوصفات','الهدر','السجل'];
+async function api(data){
+ const r=await fetch('/api/board/inventory',{method:data?'POST':'GET',cache:'no-store',headers:{'x-owner-code':key,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});
+ if(r.status===401)throw Error('سجل دخول اللوحة من المشتريات أولًا');
+ if(r.status===403)throw Error('تحقق من رمز المالك');
+ if(r.status===429)throw Error('انتظر قبل إعادة المحاولة');
+ const result=await r.json();if(!r.ok)throw Error(r.status<500&&result.error||'تعذرت العملية، حدّث قبل إعادة المحاولة');return result
+}
+async function load(data){
+ if(busy)return;busy=true;$('msg').textContent='جارٍ التحقق…';
+ try{
+ if(data)await api({...data,version:s.version});
+ s=await api();$('login').hidden=true;$('app').hidden=false;$('code').value='';
+ render(0);$('msg').textContent=data?'تم الحفظ':'';
+ }catch(e){$('msg').textContent=e.message}finally{busy=false}
+}
+$('unlock').onsubmit=e=>{e.preventDefault();key=$('code').value.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));load()};
+const options=()=>s.materials.map((m,i)=>'<option value="'+i+'">'+esc(m.name)+' · '+esc(m.unit)+'</option>').join('');
+const qty='<input id="qty" required inputmode="decimal" placeholder="الكمية">';
+const note='<label>السبب أو اسم المسؤول<input id="note" maxlength="160"></label>';
+const submit='<button type="submit">حفظ</button>';
+function render(n){
+ page=n;$('msg').textContent='';
+ $('tabs').innerHTML=names.map((t,i)=>'<button data-page="'+i+'" class="'+(n===i?'active':'')+'">'+t+'</button>').join('')+'<button id="refresh">تحديث</button><button id="exit">قفل</button>';
+ $('refresh').onclick=()=>load();$('exit').onclick=()=>location.reload();
+ const pane=$('pane');pane.innerHTML='<h1>'+names[n]+'</h1>';
+ if(n===0){
+ pane.innerHTML+='<p>التقدير من آخر جرد لكل مادة. حدّث لقراءة أحدث الحركات.</p>'+
+ (s.issues.length?'<details class="warn" open><summary>تغطية ناقصة • راجع قبل الاعتماد</summary>'+s.issues.map(([x,c])=>'<div>'+esc(x)+' ('+c+')</div>').join('')+'</details>':'')+
+ (s.materials.length?'<div class="grid">'+s.materials.map((m,i)=>'<article><b>'+esc(m.name)+'</b><strong class="'+(m.balance<0?'warn':'')+'">'+m.balance+' '+esc(m.unit)+'</strong>آخر عدّ '+m.qty+' · وارد '+m.incoming+'<br>استهلاك '+m.used+' · هدر '+m.waste+'<hr><button data-count="'+i+'">جرد المادة</button></article>').join('')+'</div>':'<section>ابدأ بعدّ المواد الموجودة فعليًا، ثم سجّل وصفة لكل صنف وحجم.<p>لا تدخل الفواتير السابقة للجرد في الرصيد مرة ثانية.</p><button data-page="1">أول جرد</button></section>');return}
+ if((n===2||n===3)&&!s.materials.length){pane.innerHTML+='<button data-page="1">أضف مادة بالجرد أولًا</button>';return}
+ pane.innerHTML+='<section><form id="edit"></form></section>';const form=$('edit');
+ if(n===1){
+ form.innerHTML='<label>المادة<select id="pick"><option value="">مادة جديدة</option>'+options()+'</select></label><label>اسم مطابق للمشتريات<input id="name" list="choices" required maxlength="80"></label><datalist id="choices">'+s.choices.map(x=>'<option value="'+esc(x.item)+'">'+esc(x.base)+'</option>').join('')+'</datalist><label>الوحدة الأساسية كما تظهر في الفاتورة<input id="unit" required maxlength="20"></label><label>المعدود فعليًا'+qty+'</label><p id="diff"></p>'+note+submit;
+ $('name').oninput=()=>{const x=s.choices.find(c=>c.item===$('name').value);if(x)$('unit').value=x.base};
+ $('pick').onchange=()=>{const m=s.materials[$('pick').value];$('name').value=m?.name||'';$('unit').value=m?.unit||'';$('name').readOnly=$('unit').readOnly=!!m;$('qty').value='';$('qty').oninput()};
+ $('qty').oninput=()=>{const m=s.materials[$('pick').value],q=num($('qty').value);$('diff').textContent=m?'المتوقع '+m.balance+(isFinite(q)?' • الفرق '+ +(q-m.balance).toFixed(6):''):'رصيد افتتاحي يبدأ الآن'};$('pick').onchange();
+ }else if(n===2){
+ form.innerHTML='<label>اسم الصنف بالحجم كما في الطلب<input required id="name" maxlength="180" list="products"></label><datalist id="products"></datalist><p>اكتب كمية كل مادة لبوكس واحد بوحدتها الأساسية. تُطبّق الوصفة على الطلبات القادمة عند أول جاهزية أو خروج أو تسليم. لا تُعاد المواد تلقائيًا عند الإلغاء.</p><div id="parts"></div><button type="button" id="add">+ مكوّن</button> '+submit;
+ for(const x of new Set([...s.recipes.map(r=>r.name),...s.issues.map(a=>a[0]).filter(x=>x.startsWith('دون وصفة')).map(x=>x.split(' • ').slice(1).join(' • '))]))$('products').append(new Option(x,x));
+ const add=l=>{const d=document.createElement('div');d.className='line';d.innerHTML='<select aria-label="المادة">'+options()+'</select><input required inputmode="decimal" placeholder="الكمية"><button type="button" aria-label="حذف">×</button>';d.lastChild.onclick=()=>d.remove();if(l){d.firstChild.value=s.materials.findIndex(m=>m.name===l.name);d.children[1].value=l.qty}$('parts').append(d)};
+ $('add').onclick=()=>add();add();
+ for(const r of s.recipes){const b=document.createElement('button');b.textContent='تعديل • '+r.name;b.onclick=()=>{$('name').value=r.name;$('parts').replaceChildren();r.lines.forEach(add);$('name').focus()};pane.append(b)}
+ }else if(n===3){
+ form.innerHTML='<p>هدر خامات إضافي فقط. لا تكرر خصم طلب جرى تجهيزه.</p><label>المادة<select id="pick">'+options()+'</select></label>'+qty+note+submit;$('note').required=true;
+ }else{
+ pane.lastChild.remove();for(const r of s.history){const a=r.data,d=document.createElement('article');d.textContent=new Date(r.recorded).toLocaleString('ar-SA',{timeZone:'Asia/Riyadh',calendar:'gregory'})+' • '+({count:'جرد',waste:'هدر',recipe:'وصفة'})[a.kind]+' • '+a.name+' '+(a.lines?.map(l=>l.name+' '+l.qty).join('، ')||a.qty+' '+a.unit)+(a.diff!=null?' • المتوقع '+a.expected+' • الفرق '+a.diff:'')+' '+(a.note||'');pane.append(d)}return}
+ form.onsubmit=e=>{e.preventDefault();const m=s.materials[$('pick')?.value];
+ const data=n===2?{kind:'recipe',name:$('name').value.trim(),lines:[...form.querySelectorAll('.line')].map(d=>({name:s.materials[d.firstChild.value].name,qty:num(d.children[1].value)}))}:{kind:n===1?'count':'waste',name:m?.name||$('name').value.trim(),unit:m?.unit||$('unit').value.trim(),qty:num($('qty').value),expected:m?.balance,note:$('note').value,event:s.event,stock:s.stock};
+ if(confirm('تأكيد الحفظ • '+data.name+'؟'))load(data)};
+}
+$('app').onclick=e=>{if(busy)return;const d=e.target.dataset;if(d.page!=null)render(+d.page);if(d.count!=null){render(1);$('pick').value=d.count;$('pick').onchange()}};
+</script></html>

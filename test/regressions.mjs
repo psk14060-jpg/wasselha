@@ -644,5 +644,20 @@ t("2026-12-08 طلبات الموقع المعلّقة ما تاخذ رقم إل
   assert.ok(src.includes("CREATE TRIGGER orders_live_num") && src.includes("NEW.num < 0 AND NEW.status NOT IN ('pending','dismissed')"), "approval by any path gives the next real number");
   assert.ok(!/COALESCE\(MAX\(num\),0\)\+1/.test(src), "every live number skips the negative ones (GREATEST)");
 });
+import {project} from "../inventory.mjs";
+t("المخزون: قراءة الكسور العربية والمحافظة على صفر الاستلام",()=>{
+ const lines=SUP.cleanLines([{name:"طحين",factor:"١٠٠٠",billed:"٢٫٥",received:"١٫٢٥"},{name:"ماء",billed:1,received:0}]);
+ assert.equal(lines[0].billed,2.5);
+ assert.equal(SUP.receipt(lines).stock[0].qty,1250);
+ assert.equal(SUP.receipt(lines).stock.length,1);
+});
+t("المخزون: الوصفة تسري مستقبلاً ولا يخلط وحدات الشراء",()=>{
+ const result=project([{data:{kind:"count",name:"طحين",qty:1000,unit:"غ",event:3,stock:2}},
+ {data:{kind:"recipe",name:"كب",event:5,lines:[{name:"طحين",qty:10}]}}],
+ [{id:4,item:"طحين",base:"كيس",qty:2}],[{id:4,items:"1 × كب"},{id:6,items:"2 × كب"}]);
+ assert.equal(result.materials[0].balance,980);
+ assert.equal(result.issues.length,2);
+});
 await Promise.all(pending);
 console.log(`\n${n} checks passed`);
+

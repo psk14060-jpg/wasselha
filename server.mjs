@@ -12,6 +12,7 @@ import { normItemLines, linesSum, unpricedLines } from "./itemlines.mjs";
 import { fixTotal, fixOpenTotals } from "./totals.mjs";
 import { migrateDrawer, drawerState, withdraw, countDrawer } from "./drawer.mjs";
 import { syncExec } from "./execsummary.mjs";
+import { inventory } from "./inventory.mjs";
 import { migrateSupplies, suppliesState, addSupplier, saveInvoice, payCash, payOther, approveInvoice, deleteDraft, addPhoto, queueSync, invDate, syncSuppliesDay, import1201 } from "./supplies.mjs";
 import http from "node:http";
 import crypto from "node:crypto";
@@ -587,9 +588,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", "kiosk.html")));
     }
     // «المشتريات» page (Hassan 2026-11-26): the worker's phone, same board login
-    if (p === "/supplies" && req.method === "GET") {
+    if ((p === "/inventory" || p === "/supplies") && req.method === "GET") {
       if (!isAuthed(req)) { res.writeHead(302, { Location: "/login?next=supplies" }); return res.end(); }
-      res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", "supplies.html")));
+      res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", p === "/inventory" ? "inventory.html" : "supplies.html")));
     }
     // board page
     if (p === "/" || p === "/board") {
@@ -692,10 +693,16 @@ const server = http.createServer(async (req, res) => {
       }
       // reports and customers (Hassan 2026-11-17 15:32): the board is open at the cashier, so these need Hassan's code
       // (the one of «مبيعات الأسبوع»), sent with every request in x-owner-code and kept only in the open page's memory
-      if (["/api/board/reports", "/api/board/customers", "/api/board/taste"].includes(p)) {
+      if (p === "/api/board/inventory" || ["/api/board/reports", "/api/board/customers", "/api/board/taste"].includes(p)) {
         const bk = "rep:" + clientIp(req), fails = buckets.get(bk);
         if (fails && Date.now() - fails.t < 15 * 60e3 && fails.n >= 10) return send(res, 429, { error: "محاولات كثيرة، جرّب بعد شوي" });
         if (!ownerOk(req.headers["x-owner-code"])) { limited(bk, 10, 15 * 60e3); console.log("reports: no or wrong code"); return send(res, 403, { error: "owner_code" }); }
+      }
+      if (p === "/api/board/inventory") {
+        if(!["GET","POST"].includes(req.method))return send(res,405,{error:"method"});
+        const result=await inventory(pool,req.method==="POST"?await readBody(req,65536):null);
+        res.setHeader("Cache-Control","no-store");
+        return send(res,result.error?400:200,result);
       }
       if (p === "/api/board/reports" && req.method === "GET") {
         const weeks = (await pool.query("SELECT week_start::text AS w, created FROM weekly_reports ORDER BY week_start DESC LIMIT 26")).rows;
@@ -1069,3 +1076,4 @@ migrate().then(() => {
     }))
     .catch(e => console.log("day: " + e.message));
 }).catch(e => { console.error("migration failed", e); process.exit(1); });
+
