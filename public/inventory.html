@@ -17,10 +17,10 @@ strong{font-size:27px;display:block}.warn,#msg{color:#9c380d;font-weight:bold}#m
 const $=id=>document.getElementById(id), esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const num=t=>Number(String(t).trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g,'.')||'NaN');
 let key='',s,page=0,busy=false;
-const names=['الأرصدة','الجرد','الوصفات','الهدر','السجل'];
+const names=['الأرصدة','الجرد','الوصفات','الهدر','السجل','الجرد التاريخي'];
 async function api(data){
- const r=await fetch('/api/board/inventory',{method:data?'POST':'GET',cache:'no-store',headers:{'x-owner-code':key,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});
- if(r.status===401)throw Error('سجل دخول اللوحة من المشتريات أولًا');
+ const r=await fetch('/api/board/inventory'+(data?'':'?history=1'),{method:data?'POST':'GET',cache:'no-store',headers:{'x-owner-code':key,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});
+ if(r.status===401)throw Error('انتهت الجلسة، أعد فتح صفحة المخزون');
  if(r.status===403)throw Error('تحقق من رمز المالك');
  if(r.status===429)throw Error('انتظر قبل إعادة المحاولة');
  const result=await r.json();if(!r.ok)throw Error(r.status<500&&result.error||'تعذرت العملية، حدّث قبل إعادة المحاولة');return result
@@ -30,7 +30,7 @@ async function load(data){
  try{
  if(data)await api({...data,version:s.version});
  s=await api();$('login').hidden=true;$('app').hidden=false;$('code').value='';
- render(0);$('msg').textContent=data?'تم الحفظ':'';
+ render(!data&&page===5?5:0);$('msg').textContent=data?'تم الحفظ':'';
  }catch(e){$('msg').textContent=e.message}finally{busy=false}
 }
 $('unlock').onsubmit=e=>{e.preventDefault();key=$('code').value.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));load()};
@@ -43,6 +43,19 @@ function render(n){
  $('tabs').innerHTML=names.map((t,i)=>'<button data-page="'+i+'" class="'+(n===i?'active':'')+'">'+t+'</button>').join('')+'<button id="refresh">تحديث</button><button id="exit">قفل</button>';
  $('refresh').onclick=()=>load();$('exit').onclick=()=>location.reload();
  const pane=$('pane');pane.innerHTML='<h1>'+names[n]+'</h1>';
+ if(n===5){
+  pane.innerHTML+='<p>سجل مستقل للمراجعة من الشيت. لا يغيّر رصيد اليوم ولا يثبت قيمة المخزون.</p>';
+  if(!s.archive?.length){pane.innerHTML+=s.archive?'<p>لا توجد سجلات.</p>':'<p class="warn">تعذرت قراءة الجرد التاريخي، اضغط تحديث.</p>';return}
+  pane.innerHTML+='<label>تاريخ العد<select id="day"></select></label><div id="records"></div>';
+  for(const date of [...new Set(s.archive.map(r=>r.date))].sort().reverse())$('day').append(new Option(date,date));
+  const draw=()=>{
+   const rows=s.archive.filter(r=>r.date===$('day').value),count=rows.filter(r=>r.review).length;
+   const total=rows.reduce((a,r)=>a+(r.review?0:r.weight),0);
+   $('records').innerHTML='<p>'+rows.length+' بندًا · '+count+' للمراجعة · الوزن المبدئي للبنود الواضحة '+(rows.length===count?'غير متاح':+total.toFixed(4)+' كغ')+'</p><div class="grid">'+
+   rows.sort((a,b)=>Number(b.review)-Number(a.review)||a.line-b.line).map(r=>'<article><b>'+esc(r.name)+'</b><br>العبوات أو الوصف · '+esc(r.pack||'—')+'<br>الإجمالي الأصلي · '+esc(r.original??'—')+(r.review?'<p class="warn">للمراجعة · '+esc(r.note||'تحقق من الكمية')+'</p>':'<strong>'+r.weight+' كغ</strong>')+'</article>').join('')+'</div>';
+  };
+  $('day').onchange=draw;draw();return;
+ }
  if(n===0){
  pane.innerHTML+='<p>التقدير من آخر جرد لكل مادة. حدّث لقراءة أحدث الحركات.</p>'+
  (s.issues.length?'<details class="warn" open><summary>تغطية ناقصة • راجع قبل الاعتماد</summary>'+s.issues.map(([x,c])=>'<div>'+esc(x)+' ('+c+')</div>').join('')+'</details>':'')+
