@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import {salesCustomer,customerMetrics,crmLinks} from "../sheets.mjs";
+const o={crm_day:"2026-11-01",created:Date.parse("2026-11-01T12:00Z"),num:2,phone:"0500001234",source:"shop",status:"done",total:60,delivery_fee:10,refunded:5};
+const id=salesCustomer(o), today="2026-12-14";
+assert.match(id,/^C[0-9a-f]{8}$/);
+assert.equal(id,salesCustomer({...o,wa_from:"966500001234"}));
+assert.notEqual(id,salesCustomer({...o,phone:"0511111234"}));
+for(const x of [{status:"new"},{source:"chefz"},{phone:"1234"},{status:"cancelled"}])
+  assert.equal(salesCustomer({...o,...x}),"");
+const row=[o.crm_day,"15:00",2,"المحل","صنف",1,25,0,"تم"];
+const links=crmLinks([row,row],[o],today);
+assert.deepEqual(links.map(x=>x.values[0][0]),[id,id]);
+assert.equal(crmLinks([row],[o,o],today).length,0);
+assert.equal(crmLinks([row],[{...o,num:3}],today).length,0);
+assert.equal(crmLinks([[...row,...Array(6),id]],[o],today).length,0);
+const m=(orders,d=today)=>customerMetrics(orders,d);
+assert.deepEqual(m([o,{...o,refunded:50},{...o,status:"ready"},{...o,source:"hunger"}]).slice(0,2),[1,45]);
+assert.equal(m([o,o])[4],"لا");
+assert.equal(m([o,{...o,crm_day:"2026-11-15"}])[4],"نعم");
+assert.equal(m([o,{...o,crm_day:"2026-11-16"}])[4],"لا");
+assert.equal(m([o],"2026-11-15")[4],"قيد المتابعة");
+assert.equal(m([o])[6],"لم تكتمل الفترة");
+assert.equal(m([o,{...o,crm_day:"2027-01-30"}],"2027-02-01")[6],45);
+assert.equal(m([{...o,total:null}])[1],"غير محسوم");
+console.log("CRM checks passed");
