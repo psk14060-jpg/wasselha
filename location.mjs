@@ -81,6 +81,16 @@ export async function neighbourhoodOf(point) {
   return name;
 }
 
+// Which delivery fee an order gets once its map point is known. A website order keeps a fee it was sent with only when it is a real
+// fee (> 0): the website sends 0 for a neighbourhood it does not list, and #3 of 2026-12-15 (الغسانية، 15 كم) went out «مجاني» that way.
+// Free only for the free neighbourhoods (Hassan 2026-11-05).
+export function pickFee({ free, listedFee, source, sentFee, zoneFee }) {
+  if (free) return 0;
+  if (listedFee != null) return Number(listedFee);
+  if (source === "web" && sentFee != null && Number(sentFee) > 0) return Number(sentFee);
+  return zoneFee ?? null;
+}
+
 // Put the drive on the order: delivery, area label with distance, fee from the zone, total adjusted, map link for the driver.
 export async function applyLocation(pool, orderId, point, log = console.log, sourceNote = "") {
   const d = await deliveryFor(point);
@@ -93,7 +103,7 @@ export async function applyLocation(pool, orderId, point, log = console.log, sou
   // matched the way the website list is read everywhere else (normArea: «حي», ة/ه, spaces) — an exact match missed some (#28 2026-11-21 الخالدية got no fee)
   const listed = ((await getMenu()).areas || []).find(a => normArea(a.name) === normArea(areaName));
   const hood = listed || isFreeArea(areaName) ? "" : await neighbourhoodOf(point);
-  const fee = isFreeArea(areaName) || isFreeArea(hood) ? 0 : listed ? listed.fee : (o.source === "web" && o.delivery_fee != null) ? Number(o.delivery_fee) : d.inRange ? d.fee : null;
+  const fee = pickFee({ free: isFreeArea(areaName) || isFreeArea(hood), listedFee: listed ? listed.fee : null, source: o.source, sentFee: o.delivery_fee, zoneFee: d.inRange ? d.fee : null });
   const total = o.total == null ? null : Number(o.total) - oldFee + (fee || 0);
   const keepArea = (/unknown|غير معروف|غير مذكور|^-$/i.test(areaName) ? "" : areaName) || hood.replace(/^حي\s+/, "");
   const area = `📍 ${keepArea ? keepArea + " · " : ""}${d.km} كم${fee === 0 ? " (توصيل مجاني)" : fee != null ? ` (توصيل ${fee} ر)` : " (خارج النطاق)"}`;

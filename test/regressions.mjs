@@ -691,3 +691,14 @@ import {plan} from '../expenses.mjs';
  assert.equal(read('14','31').values.gas,180);
  assert.equal(plan('2026-11-30','2026-12-01',[],hist).values.gas,16.67);
 }
+
+// 2026-12-15 #3: a website order sent with fee 0 for an unlisted neighbourhood (الغسانية، 15 كم) went out free
+import { pickFee } from "../location.mjs";
+{
+  assert.equal(pickFee({ free: false, listedFee: null, source: "web", sentFee: 0, zoneFee: 20 }), 20);
+  assert.equal(pickFee({ free: false, listedFee: null, source: "web", sentFee: 10, zoneFee: 20 }), 10);
+  assert.equal(pickFee({ free: true, listedFee: null, source: "web", sentFee: 15, zoneFee: 20 }), 0);
+  assert.equal(pickFee({ free: false, listedFee: 15, source: "wa", sentFee: null, zoneFee: 5 }), 15);
+  assert.equal(pickFee({ free: false, listedFee: null, source: "web", sentFee: 0, zoneFee: null }), null);
+  console.log("✓ website fee 0 for an unlisted neighbourhood is not free delivery");
+}
