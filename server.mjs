@@ -266,9 +266,17 @@ async function migrate() {
   try {
     const qm = await pool.query(`SELECT op_day::text AS d, num, source, type, status, area, items, total, delivery_fee, pay, due, note,
       right(regexp_replace(COALESCE(phone,''),'\\D','','g'),4) AS p4 FROM orders
-      WHERE name ~ '(مروة|مروه|مروى|marwa)' OR note ~ '(مروة|مروه)' ORDER BY created DESC LIMIT 10`);
+      WHERE name ~* '(مروة|مروه|مروى|marwa|marwah)' OR note ~ '(مروة|مروه)' OR raw::text ~* '(مروة|مروه|marwa)' OR COALESCE(raw_text,'') ~ '(مروة|مروه)' ORDER BY created DESC LIMIT 10`);
     for (const o of qm.rows) console.log("qm: " + JSON.stringify(o));
     if (!qm.rows.length) console.log("qm: none");
+    const wm = await pool.query(`SELECT right(regexp_replace(COALESCE(wa_from,''),'\\D','','g'),4) AS p4, dir, at, left(body,160) AS body FROM wa_messages
+      WHERE body ~* '(مروة|مروه|marwa)' ORDER BY at DESC LIMIT 10`);
+    for (const m of wm.rows) {
+      const o = await pool.query(`SELECT op_day::text AS d, num, source, type, status, area, items, total, delivery_fee, pay, due FROM orders
+        WHERE right(regexp_replace(COALESCE(wa_from,phone,''),'\\D','','g'),9) = (SELECT right(regexp_replace(wa_from,'\\D','','g'),9) FROM wa_messages WHERE at=$1 LIMIT 1) ORDER BY created DESC LIMIT 3`, [m.at]);
+      console.log("qmw: " + JSON.stringify({ ...m, orders: o.rows }));
+    }
+    if (!wm.rows.length) console.log("qmw: none");
   } catch (e) { console.log("qm err: " + e.message); }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
