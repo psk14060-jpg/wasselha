@@ -117,6 +117,7 @@ async function refresh() {
     rules.maxKm = numberAfter(djs, "MAX_KM"); rules.fallbackFactor = numberAfter(djs, "FALLBACK_FACTOR"); rules.fallbackSpeed = numberAfter(djs, "FALLBACK_SPEED_KMH");
   } catch {}
   // 2026-12-01: tariff 114 from the website agent; the log shows a few fees so a change on the site is visible in the board's log
+  console.log(`delivery-min: site low=${rules.minSubtotal ?? "-"} mid=${rules.midMinSubtotal ?? "-"}(fee≥${rules.midMinFee ?? "-"}) far=${rules.farMinSubtotal ?? "-"}(fee≥${rules.farMinFee ?? "-"}) · board low from ${LOW_FEE_MIN.from} = ${LOW_FEE_MIN.subtotal}`);
   if (areas.length) console.log(`areas: ${areas.length} from the site; ${["العويمرية", "البطالية", "الخالدية", "النايفية"].map(n => { const x = areas.find(a => a.name.includes(n)); return n + "=" + (x ? x.fee : "-"); }).join(" ")}`);
   if (!areas.length) areas = current.areas;
   current = { products, areas, rules, source: "site", fetchedAt: Date.now() };
@@ -155,8 +156,17 @@ export async function getMenu() {
   }
   return {
     products: withShopOnly(current.products).map(p => ({ ...p, flavors: flavorsOf(p) })),
-    areas: current.areas.map(a => isFreeArea(a.name) ? { ...a, fee: 0 } : a), rules: current.rules, source: current.source, fetchedAt: current.fetchedAt,
+    areas: current.areas.map(a => isFreeArea(a.name) ? { ...a, fee: 0 } : a), rules: withBoardMin(current.rules), source: current.source, fetchedAt: current.fetchedAt,
   };
+}
+
+// Hassan 2026-12-17 19:41: from Fri 2026-12-18 a delivery with a fee of 0 (النايفية، العزيزية) or 5 needs at least 60 SAR of items
+// (incl. VAT, delivery not counted). Those fees fall under the website's MIN_SUBTOTAL band; the board uses the higher of the two.
+export const LOW_FEE_MIN = { from: "2026-12-18", subtotal: 60 };
+export function withBoardMin(rules, now = Date.now()) {
+  const opDay = new Date(now + 3 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10); // Riyadh operating day (turns at 6 am)
+  if (opDay < LOW_FEE_MIN.from) return rules;
+  return { ...rules, minSubtotal: Math.max(Number(rules?.minSubtotal) || 0, LOW_FEE_MIN.subtotal) };
 }
 
 // Free delivery neighbourhoods (Hassan 2026-11-05): the fee is 0 on the board, the WhatsApp pricing and map locations,

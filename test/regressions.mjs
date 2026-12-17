@@ -702,3 +702,16 @@ import { pickFee } from "../location.mjs";
   assert.equal(pickFee({ free: false, listedFee: null, source: "web", sentFee: 0, zoneFee: null }), null);
   console.log("✓ website fee 0 for an unlisted neighbourhood is not free delivery");
 }
+
+// Hassan 2026-12-17: from 2026-12-18 free and 5-SAR deliveries need 60 SAR of items
+import { withBoardMin } from "../menu.mjs";
+{
+  const site = { minSubtotal: 30, midMinSubtotal: 60, midMinFee: 10 };
+  assert.equal(withBoardMin(site, Date.parse("2026-12-17T20:00:00+03:00")).minSubtotal, 30);
+  assert.equal(withBoardMin(site, Date.parse("2026-12-18T05:30:00+03:00")).minSubtotal, 30); // still Thursday's shift
+  assert.equal(withBoardMin(site, Date.parse("2026-12-18T15:00:00+03:00")).minSubtotal, 60);
+  assert.equal(withBoardMin({ minSubtotal: 80 }, Date.parse("2026-12-19T15:00:00+03:00")).minSubtotal, 80);
+  assert.equal(withBoardMin({}, Date.parse("2026-12-19T15:00:00+03:00")).minSubtotal, 60);
+  assert.equal(withBoardMin(site, Date.parse("2026-12-18T15:00:00+03:00")).midMinSubtotal, 60);
+  console.log("✓ delivery minimum 60 for free and 5-SAR areas from 2026-12-18");
+}
