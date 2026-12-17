@@ -262,22 +262,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF (2026-12-17): Hassan asked for the order under the name مروة. Removed in the next commit.
-  try {
-    const qm = await pool.query(`SELECT op_day::text AS d, num, source, type, status, area, items, total, delivery_fee, pay, due, note,
-      right(regexp_replace(COALESCE(phone,''),'\\D','','g'),4) AS p4 FROM orders
-      WHERE name ~* '(مروة|مروه|مروى|marwa|marwah)' OR note ~ '(مروة|مروه)' OR raw::text ~* '(مروة|مروه|marwa)' OR COALESCE(raw_text,'') ~ '(مروة|مروه)' ORDER BY created DESC LIMIT 10`);
-    for (const o of qm.rows) console.log("qm: " + JSON.stringify(o));
-    if (!qm.rows.length) console.log("qm: none");
-    const wm = await pool.query(`SELECT right(regexp_replace(COALESCE(wa_from,''),'\\D','','g'),4) AS p4, dir, at, left(body,160) AS body FROM wa_messages
-      WHERE body ~* '(مروة|مروه|marwa)' ORDER BY at DESC LIMIT 10`);
-    for (const m of wm.rows) {
-      const o = await pool.query(`SELECT op_day::text AS d, num, source, type, status, area, items, total, delivery_fee, pay, due FROM orders
-        WHERE right(regexp_replace(COALESCE(wa_from,phone,''),'\\D','','g'),9) = (SELECT right(regexp_replace(wa_from,'\\D','','g'),9) FROM wa_messages WHERE at=$1 LIMIT 1) ORDER BY created DESC LIMIT 3`, [m.at]);
-      console.log("qmw: " + JSON.stringify({ ...m, orders: o.rows }));
-    }
-    if (!wm.rows.length) console.log("qmw: none");
-  } catch (e) { console.log("qm err: " + e.message); }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
