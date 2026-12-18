@@ -262,6 +262,18 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
+  // ONE-OFF (2026-12-18): Hassan asked why order #8 got a 5 SAR fee in a free area. Removed in the next commit.
+  try {
+    const q8 = await pool.query("SELECT id,num,source,type,status,area,dest,travel_min,items,total,delivery_fee,note,pay,entered_by,due,created,raw FROM orders WHERE op_day='2026-12-18' AND num=8");
+    for (const o of q8.rows) {
+      const r = o.raw || {}; const pick = {};
+      for (const k of Object.keys(r)) if (!/phone|mobile|tel|name/i.test(k)) pick[k] = r[k];
+      console.log("q8: " + JSON.stringify({ ...o, raw: pick }));
+      const ev = await pool.query("SELECT at,kind,from_status,to_status FROM order_events WHERE order_id=$1 ORDER BY at", [o.id]);
+      console.log("q8ev: " + JSON.stringify(ev.rows));
+    }
+    if (!q8.rows.length) console.log("q8: none");
+  } catch (e) { console.log("q8 err: " + e.message); }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
