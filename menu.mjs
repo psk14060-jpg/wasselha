@@ -118,6 +118,7 @@ async function refresh() {
   } catch {}
   // 2026-12-01: tariff 114 from the website agent; the log shows a few fees so a change on the site is visible in the board's log
   console.log(`delivery-min: site low=${rules.minSubtotal ?? "-"} mid=${rules.midMinSubtotal ?? "-"}(fee≥${rules.midMinFee ?? "-"}) far=${rules.farMinSubtotal ?? "-"}(fee≥${rules.farMinFee ?? "-"}) · board low from ${LOW_FEE_MIN.from} = ${LOW_FEE_MIN.subtotal}`);
+  if (areas.length) console.log(`free-areas: ${areas.filter(a => isFreeArea(a.name)).map(a => a.name + "=" + a.fee).join("، ") || "-"}`);
   if (areas.length) console.log(`areas: ${areas.length} from the site; ${["العويمرية", "البطالية", "الخالدية", "النايفية"].map(n => { const x = areas.find(a => a.name.includes(n)); return n + "=" + (x ? x.fee : "-"); }).join(" ")}`);
   if (!areas.length) areas = current.areas;
   current = { products, areas, rules, source: "site", fetchedAt: Date.now() };
@@ -171,9 +172,13 @@ export function withBoardMin(rules, now = Date.now()) {
 
 // Free delivery neighbourhoods (Hassan 2026-11-05): the fee is 0 on the board, the WhatsApp pricing and map locations,
 // whatever the website list says.
-export const normArea = s => String(s || "").trim().replace(/^حي\s+/, "").replace(/^ال/, "").replace(/ة$/, "ه").replace(/\s+/g, " ").trim();
+export const normArea = s => String(s || "").trim().replace(/^حي\s+/, "").replace(/^ال/, "").replace(/ة(?=\s|$)/g, "ه").replace(/\s+/g, " ").trim();
 export const FREE_AREAS = ["النايفية", "العزيزية"];
-export const isFreeArea = name => FREE_AREAS.map(normArea).includes(normArea(String(name || "").replace(/📍/g, "").replace(/\s*\(.*\)\s*$/, "").split("·")[0]));
+// A free neighbourhood also covers its numbered parts («العزيزية الأول / الثاني»): #8 of 2026-12-18 (العزيزية الأول، 1.3 كم) got the 5 SAR zone fee.
+export const isFreeArea = name => {
+  const n = normArea(String(name || "").replace(/📍/g, "").replace(/\s*\(.*\)\s*$/, "").split("·")[0]);
+  return !!n && FREE_AREAS.map(normArea).some(f => n === f || n.startsWith(f + " "));
+};
 
 // Menu as text for the WhatsApp reader
 export async function menuText() {

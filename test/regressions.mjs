@@ -715,3 +715,16 @@ import { withBoardMin } from "../menu.mjs";
   assert.equal(withBoardMin(site, Date.parse("2026-12-18T15:00:00+03:00")).midMinSubtotal, 60);
   console.log("✓ delivery minimum 60 for free and 5-SAR areas from 2026-12-18");
 }
+
+// 2026-12-18 #8: «العزيزية الأول» (1.3 km) got the 5 SAR zone fee — numbered parts of a free neighbourhood are free too
+import { isFreeArea as isFree2 } from "../menu.mjs";
+{
+  assert.equal(isFree2("📍 العزيزية الأول · 1.3 كم"), true);
+  assert.equal(isFree2("حي العزيزية الثاني"), true);
+  assert.equal(isFree2("العزيزيه"), true);
+  assert.equal(isFree2("النايفية (توصيل مجاني)"), true);
+  assert.equal(isFree2("العزيزيات"), false);
+  assert.equal(isFree2("الخالدية"), false);
+  assert.equal(isFree2(""), false);
+  console.log("✓ numbered parts of a free neighbourhood are free");
+}
