@@ -275,6 +275,11 @@ body{margin:0;padding-top:env(safe-area-inset-top,0px)}
 .pc.wa{border-color:var(--wa)}
 .pc .row a.sm{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .rawt{font-size:13px;color:var(--muted)}
+.rep .aglist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rep .agn{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:4px}
+.rep .agn .muted{font-size:13px}
+.rep .agn .btn{justify-self:start}
+.rep .agtxt{white-space:pre-wrap;font-family:inherit;background:var(--surface-2);border-radius:8px;padding:8px 10px;margin:6px 0 0}
 .rawt summary{cursor:pointer;font-weight:600}
 .rawt div{background:var(--surface-2);border-radius:6px;padding:6px 8px;margin-top:4px;overflow-wrap:anywhere}
 /* quick order */
@@ -548,6 +553,7 @@ select{font:inherit;width:100%;border:1px solid var(--line);background:var(--sur
     <div class="seg" id="repSeg" role="group" aria-label="نوع التقرير">
       <button type="button" data-v="week" aria-pressed="true">تقرير الأسبوع</button>
       <button type="button" data-v="cust" aria-pressed="false">العملاء</button>
+      <button type="button" data-v="again" aria-pressed="false">اطلب نفس طلبك</button>
     </div>
     <select id="repWeek" aria-label="الأسبوع"></select>
     <button class="btn ghost" id="repClose" type="button">إغلاق</button>
@@ -1342,6 +1348,24 @@ function custHtml(c){
   <div class="card"><h3>المنقطعون (الأعلى صرفًا أولًا)</h3>${table(c.lapsed,"ما فيه عميل منقطع إلى الآن — البيانات بدأت قريب.")}</div>
   <div class="card"><h3>أفضل ٢٠ عميل</h3>${table(c.top,"لا يوجد")}</div>`;
 }
+/* «اطلب نفس طلبك» (Hassan 2026-12-21): customers whose last order was 7–21 days ago; a tap opens WhatsApp with their own last order
+   ready to send and records it (nobody twice in 14 days). Sending opens only once Hassan approves the text. */
+function againHtml(a){
+  const rate=a.settled?Math.round(100*a.back/a.settled):null;
+  const row=x=>`<li class="agn" data-key="${esc(x.key)}"><div><b>${esc(x.name||"بدون اسم")}</b> · <span class="mono">0${esc(String(x.key).slice(3))}</span> · من ${x.daysSince} يوم · ${x.orders} طلب${x.lastTotal!=null?` · آخر طلب ${fmtN(x.lastTotal)} ر`:""}</div>
+    <div class="muted">${esc(String(x.lastItems).split("\n").map(l=>l.replace(/\s*—\s*[\d.]+\s*ريال\s*$/,"")).join(" · "))}</div>
+    ${a.on?`<button type="button" class="btn sm" data-again="${esc(x.key)}" data-oid="${esc(x.lastId)}">أرسل بالواتساب</button>`:""}</li>`;
+  return `<div class="tiles"><div class="tile"><span>ينتظرون رسالة</span><b>${fmtN(a.list.length)}</b><small>آخر طلب قبل ${a.rule.minDays}–${a.rule.maxDays} يوم</small></div>
+    <div class="tile"><span>رسائل انرسلت</span><b>${fmtN(a.sent)}</b></div>
+    <div class="tile"><span>رجعوا خلال ${a.rule.backDays} أيام</span><b>${fmtN(a.back)}</b><small>${rate==null?"ما فيه نتيجة بعد":rate+"٪ من "+fmtN(a.settled)}</small></div></div>
+  ${a.on?"":`<div class="card"><p><b>الإرسال مقفل:</b> نص الرسالة ينتظر موافقة حسن.</p><pre class="agtxt">${esc(a.list[0]?a.list[0].text:"")}</pre></div>`}
+  <div class="card"><h3>العملاء (الأعلى قيمة أولًا)</h3>${a.list.length?`<ul class="aglist">${a.list.map(row).join("")}</ul>`:`<div class="empty">ما فيه أحد اليوم.</div>`}</div>`;
+}
+$("repBody").addEventListener("click",async e=>{const b=e.target.closest("[data-again]");if(!b||!R.again)return;
+  const x=R.again.list.find(y=>y.key===b.dataset.again);if(!x)return;
+  window.open("https://wa.me/"+x.key+"?text="+encodeURIComponent(x.text),"_blank");
+  try{await api("POST","/api/board/reorder/sent",{key:x.key,orderId:b.dataset.oid,dev:DEV.id},repH());b.closest("li").remove();toast("انسجلت الرسالة");}
+  catch(err){toast("ما انسجلت ("+(err.code||err.message)+")");}});
 /* Hassan 2026-11-17 15:32: the board is open at the cashier, so reports and customers open with Hassan's own code
    (the one of «مبيعات الأسبوع»). Kept only in this page's memory; forgotten on close or after 3 minutes. */
 const R={tab:"week",week:null,code:"",codeT:null};
@@ -1357,6 +1381,7 @@ async function loadRep(){
   body.innerHTML=`<div class="empty">جارٍ التحميل…</div>`;
   try{
     if(R.tab==="cust"){$("repWeek").hidden=true;body.innerHTML=custHtml(await api("GET","/api/board/customers",null,repH()));return;}
+    if(R.tab==="again"){$("repWeek").hidden=true;R.again=await api("GET","/api/board/reorder",null,repH());body.innerHTML=againHtml(R.again);return;}
     $("repWeek").hidden=false;
     const j=await api("GET","/api/board/reports"+(R.week?"?week="+encodeURIComponent(R.week):""),null,repH());
     $("repWeek").innerHTML=`<option value="current">الأسبوع الحالي إلى الآن</option>`+j.weeks.map(w=>`<option value="${esc(w.w)}">أسبوع ${esc(w.w)}</option>`).join("");

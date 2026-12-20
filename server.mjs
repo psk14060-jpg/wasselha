@@ -31,6 +31,7 @@ import { migrateTts, speech } from "./tts.mjs";
 import { migrateLocation, neighbourhoodOf, findPoint, applyLocation } from "./location.mjs";
 import { migrateBlacklist, listBlacklist, markNoShow, recentPings, keyOf } from "./blacklist.mjs";
 import { migrateReports, startWeeklyJob, buildWeek, weekStartOf, customers } from "./reports.mjs";
+import { migrateReorder, reorderState, recordNudge } from "./reorder.mjs";
 import { migratePrefs, startTasteJob, tasteReport } from "./prefs.mjs";
 import { read as readInventorySheet } from "./sheets.mjs";
 // Private dated snapshots are not stock movements. Never rebase live counts here.
@@ -121,6 +122,7 @@ async function migrate() {
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS app_ref TEXT");
   await migrateTts(pool);
   await migrateGifts(pool);
+  await migrateReorder(pool);
   // one-off fix (2026-11-03): order #8 read "30 kabaji" as 2 × 20; it is 20 + 10 pieces
   const fix8 = await pool.query(`UPDATE orders SET items=$1, total=total-76+58, note=TRIM(BOTH ' ·' FROM note || ' · صُحّح: الكباجي ٣٠ = ٢٠ + ١٠'), updated=$2
     WHERE op_day='2026-11-03' AND num=8 AND items=$3`,
@@ -722,7 +724,7 @@ const server = http.createServer(async (req, res) => {
       }
       // reports and customers (Hassan 2026-11-17 15:32): the board is open at the cashier, so these need Hassan's code
       // (the one of «مبيعات الأسبوع»), sent with every request in x-owner-code and kept only in the open page's memory
-      if (p === "/api/board/inventory" || ["/api/board/reports", "/api/board/customers", "/api/board/taste"].includes(p)) {
+      if (p === "/api/board/inventory" || ["/api/board/reports", "/api/board/customers", "/api/board/taste", "/api/board/reorder", "/api/board/reorder/sent"].includes(p)) {
         const bk = "rep:" + clientIp(req), fails = buckets.get(bk);
         if (fails && Date.now() - fails.t < 15 * 60e3 && fails.n >= 10) return send(res, 429, { error: "محاولات كثيرة، جرّب بعد شوي" });
         if (!ownerOk(req.headers["x-owner-code"])) { limited(bk, 10, 15 * 60e3); console.log("reports: no or wrong code"); return send(res, 403, { error: "owner_code" }); }
@@ -752,6 +754,8 @@ const server = http.createServer(async (req, res) => {
       if (p === "/api/board/customers" && req.method === "GET") {
         return send(res, 200, await customers(pool, Math.max(7, Math.min(90, parseInt(url.searchParams.get("lapse"), 10) || 21))));
       }
+      if (p === "/api/board/reorder" && req.method === "GET") return send(res, 200, await reorderState(pool));
+      if (p === "/api/board/reorder/sent" && req.method === "POST") { const r = await recordNudge(pool, await readBody(req, 2048)); return send(res, r.error ? 400 : 200, r); }
       if (p === "/api/board/taste" && req.method === "GET") {
         const days = Math.max(1, Math.min(90, parseInt(url.searchParams.get("days"), 10) || 15));
         return send(res, 200, await tasteReport(pool, days));

@@ -281,7 +281,7 @@ t("2026-11-17 /tv و/admin: جمع الأسبوع، الأسبوع الناقص�
   for (const bad of ["رصيد", "أرباح", "عمولة", "phone", "wa_from"]) assert.ok(!tv.includes(bad), "TV page must not show " + bad);
   const srv = fs.readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
   assert.ok(/kind === "tv"\) \{ if \(!tvAuthed\(req\)\)/.test(srv), "/tv data needs Hassan's code (TV session), not the cashier's board login");
-  assert.ok(/\["\/api\/board\/reports", "\/api\/board\/customers", "\/api\/board\/taste"\]\.includes\(p\)[\s\S]{0,400}ownerOk\(req\.headers\["x-owner-code"\]\)/.test(srv), "reports need the owner's code (the board is open at the cashier)");
+  assert.ok(/\["\/api\/board\/reports", "\/api\/board\/customers", "\/api\/board\/taste", "\/api\/board\/reorder", "\/api\/board\/reorder\/sent"\]\.includes\(p\)[\s\S]{0,400}ownerOk\(req\.headers\["x-owner-code"\]\)/.test(srv), "reports need the owner's code (the board is open at the cashier)");
 });
 
 t("2026-11-17 طلبات المدير التنفيذي: محادثات واتساب، الدفع، وقت التوصيل، ولا أرقام جوال في الكود", async () => {
@@ -757,4 +757,21 @@ import { quietGrid } from "../dayview.mjs";
   assert.deepEqual([g.lowest[0].w, g.lowest[0].h], [0, 16]);
   assert.ok(g.lowest.every(x => x.h !== 15 && x.h !== 0));
   console.log("✓ quiet hours grid");
+}
+
+// Hassan 2026-12-21: «اطلب نفس طلبك» — last order 7–21 days ago, not messaged in 14 days, not blacklisted; effect = ordered within 7 days
+import { pickReorder, reorderText } from "../reorder.mjs";
+{
+  const D = 864e5, now = Date.parse("2026-12-21T20:00:00+03:00");
+  const o = (id, phone, daysAgo, items, total, name = "") => ({ id, phone, wa_from: null, name, items, total, due: now - daysAgo * D, created: now - daysAgo * D });
+  const orders = [o(1, "0551112222", 10, "1 × كب بيتزا 28 قطعة — 47 ريال", 47, "سارة"), o(2, "966551112222", 30, "x", 20),
+    o(3, "0553334444", 3, "y", 30), o(4, "0555556666", 12, "z", 90), o(5, "0557778888", 9, "w", 60), o(6, "0559990000", 25, "v", 70)];
+  const r = pickReorder(orders, [{ key: "966555556666", at: now - 5 * D }], new Set(["966557778888"]), now);
+  assert.deepEqual(r.list.map(x => x.key), ["966551112222"]); // 4 messaged 5 days ago, 5 blacklisted, 3 too recent, 6 too old
+  assert.equal(r.list[0].orders, 2); assert.equal(r.list[0].lastTotal, 47);
+  assert.ok(r.list[0].text.includes("هلا سارة") && r.list[0].text.includes("• 1 × كب بيتزا 28 قطعة") && !r.list[0].text.includes("47 ريال"));
+  const back = pickReorder([...orders, { ...o(7, "0555556666", 2, "z", 90) }], [{ key: "966555556666", at: now - 5 * D }], new Set(), now);
+  assert.equal(back.back, 1); assert.equal(back.sent, 1);
+  assert.ok(reorderText("", "a").startsWith("هلا والله"));
+  console.log("✓ reorder nudges: who, text and effect");
 }
