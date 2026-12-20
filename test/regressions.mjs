@@ -728,3 +728,16 @@ import { isFreeArea as isFree2 } from "../menu.mjs";
   assert.equal(isFree2(""), false);
   console.log("✓ numbered parts of a free neighbourhood are free");
 }
+
+// Hassan 2026-12-21: website orders that never finished show as a case on /admin (live day: after 10 minutes)
+import { lostWeb } from "../dayview.mjs";
+{
+  const now = Date.parse("2026-12-21T20:00:00+03:00");
+  const rows = [{ num: -1, ref: "MG-A", status: "pending", total: "47", created: now - 15 * 60e3 },
+    { num: -2, ref: "MG-B", status: "pending", total: "17", created: now - 3 * 60e3 },
+    { num: -3, ref: "MG-C", status: "dismissed", total: null, created: now - 2 * 60e3 }];
+  assert.deepEqual(lostWeb(rows, now, true).map(o => o.num), ["MG-A", "MG-C"]);
+  assert.equal(lostWeb(rows, now, false).length, 3);
+  assert.equal(lostWeb(rows, now, true)[0].amount, 47);
+  console.log("✓ unfinished website orders listed for /admin");
+}

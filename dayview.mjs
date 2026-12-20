@@ -128,6 +128,12 @@ export function topItems(sold, products = []) {
   const list = [...m.values()].map(x => ({ name: x.name, boxes: x.boxes, sales: r2(x.sales), orders: x.orders.size })).sort((a, b) => b.sales - a.sales || b.boxes - a.boxes);
   return { list: list.slice(0, 10), kinds: list.length, sales: r2(list.reduce((t, x) => t + x.sales, 0)), boxes: list.reduce((t, x) => t + x.boxes, 0) };
 }
+// Hassan 2026-12-21: website orders the customer filled in and never finished (no WhatsApp message, or the shop pressed «ما وصلت»).
+// On the live day a waiting order counts only after 10 minutes, as on the board.
+export function lostWeb(rows, now, live) {
+  return (rows || []).filter(o => o.status === "dismissed" || (o.status === "pending" && (!live || now - Number(o.created) >= 10 * 60e3)))
+    .map(o => ({ num: o.ref || o.num, src: "الموقع", amount: o.total == null ? null : r2(o.total), status: o.status }));
+}
 const menuProducts = async () => (await getMenu().catch(() => null))?.products || [];
 
 export async function dayView(pool, d, apps, now = Date.now()) {
@@ -180,6 +186,11 @@ export async function dayView(pool, d, apps, now = Date.now()) {
   const noPay = orders ? orders.filter(o => o.status === "done" && !APPS.includes(o.source) && o.total != null && !o.pay) : [];
   if (noPay.length) cases.push({ id: "nopay", weight: 600 + noPay.length, kind: "observation", owner: "الكاشير", title: "طلبات انقفلت بدون طريقة دفع", value: noPay.length, unit: "طلب",
     sub: noPay.slice(0, 6).map(o => `#${o.num}`).join(" · "), list: noPay.map(o => ({ num: o.num, src: SRC[o.source] || o.source, amount: r2(o.total) })), note: "ما يُعرف هل انحسبت كاش أو شبكة، فتأثّر حساب الدرج." });
+  const lw = await q("lost", "SELECT num, ref, status, total, created FROM orders WHERE op_day=$1 AND source='web' AND status IN ('pending','dismissed') ORDER BY created", [d]);
+  const lost = lostWeb(lw, now, live);
+  if (lost.length) cases.push({ id: "lostweb", weight: 550 + lost.length, kind: "observation", owner: "الكاشير · الواتساب", title: "طلبات موقع ما اكتملت",
+    value: lost.length, unit: "طلب", sub: `قيمتها ${r2(lost.reduce((t, o) => t + (o.amount || 0), 0))} ريال`,
+    list: lost.map(o => ({ num: o.num, src: o.src, amount: o.amount })), note: "العميل عبّى الطلب في الموقع وما وصلت رسالته بالواتساب، أو المحل ضغط «ما وصلت». تظهر في اللوحة بعد 10 دقائق مع رقم العميل." });
   const stuck = live && L ? L.open.filter(o => now - Number(o.due) > 2 * 3600e3) : [];
   if (stuck.length) cases.push({ id: "open", weight: 500 + stuck.length, kind: "observation", owner: "المطبخ · اللوحة", title: "طلبات ما انقفلت بعد موعدها بساعتين", value: stuck.length, unit: "طلب",
     sub: stuck.slice(0, 6).map(o => `#${o.num}`).join(" · "), list: stuck.map(o => ({ num: o.num, src: SRC[o.source] || o.source, status: o.status, due: hhmm(o.due) })), note: "تحتاج «تم» أو إلغاء بسبب." });

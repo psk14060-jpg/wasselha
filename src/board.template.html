@@ -29,6 +29,7 @@ body{margin:0;padding-top:env(safe-area-inset-top,0px)}
 .pc .row .go{flex:1 1 auto}
 .refchip{font-family:var(--f-mono);font-size:12px;color:var(--muted);direction:ltr}
 .pc.wa{border-color:var(--wa)}
+.pc .row a.sm{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .rawt{font-size:13px;color:var(--muted)}
 .rawt summary{cursor:pointer;font-weight:600}
 .rawt div{background:var(--surface-2);border-radius:6px;padding:6px 8px;margin-top:4px;overflow-wrap:anywhere}
@@ -381,10 +382,13 @@ async function load(){
     if(day!==dayKey(S.dayOff)){inflight=false;return;}
     /* website orders stay off the board until the shop approves them in WhatsApp; they then arrive as new orders */
     if(j.costs)setSheetCosts(j.costs,j.subsidyActive!==false); /* costs and subsidy switch from the shared sheet */
-    j.orders=j.orders.filter(o=>!(o.source==="web"&&o.status==="pending"));
-    const ids=new Set(j.orders.map(o=>o.id));
+    /* Hassan 2026-12-21 («ابدا كل شي»): a website order still waiting after 10 minutes shows in «بانتظار تأكيدك» so the shop can
+       reach the customer; it is never counted as known, so its approval still announces a new order */
+    const webWait=o=>o.source==="web"&&o.status==="pending";
+    j.orders=j.orders.filter(o=>!webWait(o)||j.now-o.created>=600000);
+    const ids=new Set(j.orders.filter(o=>!webWait(o)).map(o=>o.id));
     if(S.known&&S.dayKnown===day){
-      const fresh=j.orders.filter(o=>!S.known.has(o.id));
+      const fresh=j.orders.filter(o=>!S.known.has(o.id)&&!webWait(o));
       if(fresh.length){
         toast(fresh.length===1?"أُضيف طلب جديد #"+fresh[0].num:"أُضيفت "+fresh.length+" طلبات");
         if(S.sound)announceNew();
@@ -485,6 +489,9 @@ function ticket(o,t){
     </div>
   </article>`;
 }
+/* 05xxxxxxxx / 9665… / +9665… → a wa.me link (null without a usable Saudi mobile) */
+function waLink(ph){const d=String(ph||"").replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g,"");
+  const m=d.match(/^(?:00966|966|0)?(5\d{8})$/);return m?"https://wa.me/966"+m[1]:null;}
 function pendingCard(o,t){
   const age=Math.round((t-o.created)/60000);
   const items=(o.items||"").split("\n").filter(Boolean);
@@ -512,12 +519,15 @@ function pendingCard(o,t){
       <button type="button" class="sm" data-act="dismiss">ليس طلبًا</button>
     </div>
   </div>`;
+  const wa=waLink(o.phone);
   return `<div class="pc ${age>=30?"stale":""}" data-id="${esc(o.id)}">
     <div class="top"><span class="ref">${esc(o.ref)}</span><span class="type ${o.type==="del"?"del":""}">${o.type==="del"?"توصيل":"استلام"}</span>
       <span class="refchip">${fmtClock(o.due)}</span><span class="refchip">قبل ${age} د</span></div>
-    <div><strong>${esc(o.name||"بدون اسم")}</strong>${o.type==="del"&&o.area?` · <span class="area">${esc(o.area)}</span>`:""}</div>
+    ${o.source==="web"?`<div class="note">طلب من الموقع ما وصلت رسالته بالواتساب. ${wa?"كلّم العميل يكمّل طلبه.":"ما فيه رقم جوال."}</div>`:""}
+    <div><strong>${esc(o.name||"بدون اسم")}</strong>${o.phone?` · <span class="refchip">${esc(o.phone)}</span>`:""}${o.type==="del"&&o.area?` · <span class="area">${esc(o.area)}</span>`:""}</div>
     <div class="sum">${esc(items.join(" · "))}${o.total!=null?" — "+esc(o.total)+" ريال":""}</div>
     <div class="row">
+      ${wa?`<a class="sm" href="${wa}" target="_blank" rel="noopener">راسله بالواتساب</a>`:""}
       <button type="button" class="go" data-act="confirm">وصلت رسالته — أكّد للمطبخ</button>
       <button type="button" class="sm" data-act="dismiss">ما وصلت</button>
     </div>
@@ -910,9 +920,22 @@ const isAddonLine=l=>ADDON.test(l.name)||/^5\s/.test(l.tag||"");
 function addonList(){if(!MENU)return[];const out=[];
   for(const p of MENU.products){const v5=p.variants.find(v=>/^5\s/.test(v.tag));if(v5)out.push([p,v5]);}
   for(const p of MENU.products)if(ADDON.test(p.name))out.push([p,p.variants[0]]);return out;}
-function renderAddons(){const box=$("addons");const app=isApp(segVal("srcSeg"));const list=addonList();
-  box.hidden=app||textMode()||!cart.length||!list.length||cart.some(isAddonLine);
-  $("addonBtns").innerHTML=list.map(([p,v])=>`<button type="button" data-addon="${esc(p.id)}" data-tag="${esc(v.tag)}">+ ${esc(p.name)}${/^5\s/.test(v.tag)?" "+esc(v.tag):""} <small>${v.price} ر</small></button>`).join("");}
+/* Hassan 2026-12-21: the hero (كباجي, smallest box) is offered when the order has none; a delivery under the minimum (60 from
+   2026-12-18 for free and 5 SAR areas) shows what is missing and offers the boxes that close the gap, cheapest first */
+function heroList(){if(!MENU)return[];if(cart.some(l=>/كباجي/.test(l.name)))return[];const out=[];
+  for(const p of MENU.products)if(/^كباجي/.test(p.name)&&p.variants.length){const v=p.variants.slice().sort((a,b)=>a.price-b.price)[0];out.push([p,v]);}
+  return out.slice(0,2);}
+function minGap(){if(segVal("typeSeg")!=="del"||!$("areaSel").value||$("areaSel").value==="__other")return null;
+  const mn=minFor(areaFee()),sub=subtotal();return mn&&sub<mn?{mn,rem:mn-sub}:null;}
+function gapList(rem){if(!MENU)return[];const out=[];
+  for(const p of MENU.products)for(const v of p.variants)if(v.price>=rem&&!/مشروب|ماء|مياه/.test(p.name))out.push([p,v]);
+  return out.sort((a,b)=>a[1].price-b[1].price).slice(0,3);}
+function renderAddons(){const box=$("addons");const app=isApp(segVal("srcSeg"));
+  const gap=minGap();const hasAddon=cart.some(isAddonLine);
+  const list=gap?gapList(gap.rem):[...heroList(),...(hasAddon?[]:addonList())];
+  box.hidden=app||textMode()||!cart.length||!list.length;
+  box.querySelector("span").textContent=gap?`➕ باقي ${gap.rem} ر على حد التوصيل ${gap.mn} ر — اعرض على العميل:`:"➕ اعرض على العميل إضافة:";
+  $("addonBtns").innerHTML=list.map(([p,v])=>`<button type="button" data-addon="${esc(p.id)}" data-tag="${esc(v.tag)}">+ ${esc(p.name)} ${esc(v.tag)} <small>${v.price} ر</small></button>`).join("");}
 $("addons").addEventListener("click",e=>{const b=e.target.closest("[data-addon]");if(!b)return;const p=MENU.products.find(x=>x.id===b.dataset.addon);if(!p)return;const v=p.variants.find(x=>x.tag===b.dataset.tag)||p.variants[0];addItem(p,v);});
 $("cart").addEventListener("click",e=>{const b=e.target.closest("[data-fi]");if(b){e.stopPropagation();setFlavor(+b.dataset.fi,b.dataset.flv);}});
 
@@ -953,6 +976,7 @@ $("dueDate").addEventListener("input",()=>{pickedSlot=null;renderSlots();renderS
 function subtotal(){return cart.reduce((s,l)=>s+l.price*l.qty,0);}
 function minFor(fee){const r=(MENU&&MENU.rules)||{};if(fee>=(r.farMinFee||15))return r.farMinSubtotal||0;if(fee>=(r.midMinFee||10))return r.midMinSubtotal||0;return r.minSubtotal||0;}
 function renderSum(){
+  renderAddons();
   const el=$("sumLine"); if(textMode()){el.textContent="";return;}
   const sub=subtotal(); const del=segVal("typeSeg")==="del"; const fee=del?areaFee():0; const n=cart.reduce((s,l)=>s+l.qty,0);
   if(!n){el.innerHTML=`<span class="qhint">اضغط على الأصناف لإضافتها</span>`;return;}
