@@ -741,3 +741,20 @@ import { lostWeb } from "../dayview.mjs";
   assert.equal(lostWeb(rows, now, true)[0].amount, 47);
   console.log("✓ unfinished website orders listed for /admin");
 }
+
+// Hassan 2026-12-21: quiet hours = average per weekday × hour over closed days that had orders
+import { quietGrid } from "../dayview.mjs";
+{
+  const L = (hours) => ({ count: hours.reduce((t, h) => t + h.orders, 0), hours });
+  const g = quietGrid([
+    { d: "2026-12-13", L: L([{ h: 17, orders: 2, sales: 100 }, { h: 21, orders: 6, sales: 400 }]) }, // Sunday
+    { d: "2026-12-20", L: L([{ h: 17, orders: 0, sales: 0 }, { h: 21, orders: 4, sales: 200 }]) },   // Sunday
+    { d: "2026-12-14", L: L([]) },                                                                     // Monday, no orders: not counted
+  ]);
+  const c = (w, h) => g.cells.find(x => x.w === w && x.h === h);
+  assert.equal(c(0, 17).sales, 50); assert.equal(c(0, 21).orders, 5); assert.equal(c(0, 18).sales, 0);
+  assert.equal(c(1, 17).sales, null);
+  assert.deepEqual([g.lowest[0].w, g.lowest[0].h], [0, 16]);
+  assert.ok(g.lowest.every(x => x.h !== 15 && x.h !== 0));
+  console.log("✓ quiet hours grid");
+}

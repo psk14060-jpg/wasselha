@@ -267,6 +267,34 @@ export function sumLedgers(list) {
     channels: Object.values(ch).map(fin).sort((a, b) => b.sales - a.sales), hours: Object.values(hr).map(fin).sort((a, b) => ((a.h + 18) % 24) - ((b.h + 18) % 24)) };
 }
 
+// Hassan 2026-12-21 (ساعات الهدوء): average sales and orders for each weekday × hour over the last 28 closed days, from the same
+// ledger() as everything else. A weekday counts only the days that have orders (a closed shop is not a slow day).
+export const QUIET_HOURS = [15, 16, 17, 18, 19, 20, 21, 22, 23, 0];
+export function quietGrid(dayLedgers) {
+  const days = [0, 0, 0, 0, 0, 0, 0], cell = {};
+  for (const { d, L } of dayLedgers) {
+    if (!L || !L.count) continue;
+    const w = new Date(d + "T12:00:00Z").getUTCDay(); days[w]++;
+    for (const h of L.hours) { const k = w + ":" + h.h, x = cell[k] ||= { orders: 0, sales: 0 }; x.orders += h.orders; x.sales += h.sales; }
+  }
+  const cells = [];
+  for (let w = 0; w < 7; w++) for (const h of QUIET_HOURS) {
+    const x = cell[w + ":" + h] || { orders: 0, sales: 0 };
+    cells.push({ w, h, days: days[w], orders: days[w] ? r2(x.orders / days[w]) : null, sales: days[w] ? r2(x.sales / days[w]) : null });
+  }
+  // the quietest hours of the shift: whole hours only (15:00 opens at 15:30, 00:00 closes at 00:30)
+  const lowest = cells.filter(c => c.sales != null && c.days >= 2 && c.h !== 15 && c.h !== 0).sort((a, b) => a.sales - b.sales || a.orders - b.orders).slice(0, 5);
+  return { cells, lowest, max: Math.max(0, ...cells.map(c => c.sales || 0)), days };
+}
+async function quietHours(pool, today) {
+  const from = addDays(today, -28) < FIRST_DAY ? FIRST_DAY : addDays(today, -28), to = addDays(today, -1);
+  const os = await pool.query(`SELECT id, num, op_day::text AS op_day, source, type, status, total, delivery_fee, created, due FROM orders
+    WHERE op_day BETWEEN $1 AND $2 AND status NOT IN ('pending','dismissed')`, [from, to]).then(r => r.rows);
+  const rs = await pool.query("SELECT op_day::text AS op_day, order_id, order_num, amount, at FROM returns_waste WHERE kind='return' AND op_day BETWEEN $1 AND $2", [from, to]).then(r => r.rows);
+  const list = []; for (let x = from; x <= to; x = addDays(x, 1)) list.push({ d: x, L: ledger(os.filter(o => o.op_day === x), rs.filter(r => r.op_day === x)) });
+  return { from, to, ...quietGrid(list) };
+}
+
 export async function rangeView(pool, kind, d, apps, now = Date.now()) {
   kind = kind === "month" ? "month" : "week";
   const today = opDayOf(now);
@@ -304,5 +332,6 @@ export async function rangeView(pool, kind, d, apps, now = Date.now()) {
     closedDays: closed.length, avgDay, withApps, meter: kind === "month" ? monthMeter(avgDay) : null, target: TARGET,
     best: best && closed.length > 1 ? { d: best.d, net: best.net } : null, low: low && closed.length > 1 ? { d: low.d, net: low.net } : null,
     channels: T.channels, hours: T.hours, items: topItems(Ls.flatMap(L => L.sold), products),
+    quiet: kind === "month" ? await quietHours(pool, today).catch(e => { unread.add("quiet"); console.log("rangeview: quiet: " + e.message); return null; }) : null,
   };
 }

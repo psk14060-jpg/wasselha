@@ -244,6 +244,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .dt .dd{grid-column:1/-1;font-size:13px;color:var(--muted)}
 .dt b{font-size:16px}
 .dt .dv{font-size:14px;color:var(--muted);white-space:nowrap}
+/* ساعات الهدوء (2026-12-21): weekday × hour, one olive ramp; a tap tells the cell's numbers */
+.quiet .grid{display:grid;grid-template-columns:52px repeat(10,1fr);gap:2px;font-size:12px;color:var(--muted);margin-top:6px}
+.quiet .grid span{display:flex;align-items:center;justify-content:center;min-height:26px}
+.quiet .grid span.wd{justify-content:flex-start}
+.quiet .grid button{border:0;border-radius:4px;min-height:26px;padding:0;background:var(--soft);cursor:pointer}
+.quiet .grid button[aria-pressed="true"]{outline:2px solid var(--orange);outline-offset:1px}
+.quiet .cap{min-height:22px;margin-top:8px;font-size:14px}
+.quiet .low{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:4px;font-size:14px}
+.quiet .low b{font-weight:600}
+.quiet .foot{font-size:12px;color:var(--muted);margin-top:6px}
 </style>
 </head>
 <body>
@@ -530,6 +540,28 @@ function dailyTopHtml(days) {
   if (!rows.length) return "";
   return `<section class="sec items"><h2>الأول كل يوم</h2><div class="dtop">${rows.slice().reverse().map(x => `<button class="dt n" data-day="${x.d}"><span class="dd">${esc(dayName(x.d))}${x.live ? " · جارية" : ""}</span><b>${esc(x.top.name)}</b><span class="dv">${n(x.top.sales)} ريال · ${cnt(x.top.boxes, "بوكس", "بوكسان", "بوكسات", "بوكسًا")}</span></button>`).join("")}</div></section>`;
 }
+const QH = [15, 16, 17, 18, 19, 20, 21, 22, 23, 0];
+const AR1 = new Intl.NumberFormat("ar-SA-u-nu-arab", { maximumFractionDigits: 1 });
+const WD = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const hLbl = h => h === 0 ? "١٢ص" : h < 12 ? n(h) + "ص" : h === 12 ? "١٢م" : n(h - 12) + "م";
+const hRange = h => `${hLbl(h)}–${hLbl((h + 1) % 24)}`;
+function quietHtml(Q) {
+  if (!Q) return "";
+  const shade = v => v == null ? "transparent" : v <= 0 ? "var(--soft)" : `color-mix(in srgb, var(--olive) ${Math.round(12 + 80 * v / (Q.max || 1))}%, var(--paper))`;
+  let g = `<span></span>` + QH.map(h => `<span class="n">${hLbl(h)}</span>`).join("");
+  for (let w = 0; w < 7; w++) {
+    g += `<span class="wd">${WD[w]}</span>`;
+    for (const h of QH) { const c = Q.cells.find(x => x.w === w && x.h === h);
+      const t = c.sales == null ? `${WD[w]} ${hRange(h)}: ما فيه أيام بطلبات` : `${WD[w]} ${hRange(h)}: متوسط ${n(c.sales)} ريال · ${AR1.format(c.orders)} طلب`;
+      g += `<button data-qc="${esc(t)}" aria-label="${esc(t)}" title="${esc(t)}" style="background:${shade(c.sales)}"></button>`; }
+  }
+  const low = Q.lowest.slice(0, 3).map(c => `<li class="n"><b>${WD[c.w]} ${hRange(c.h)}</b> · متوسط ${n(c.sales)} ريال · ${AR1.format(c.orders)} طلب</li>`).join("");
+  return `<section class="sec quiet" aria-label="ساعات الهدوء"><h2>أهدأ الأوقات · آخر ٤ أسابيع</h2>
+    ${low ? `<ul class="low">${low}</ul>` : ""}
+    <div class="grid" role="group" aria-label="متوسط المبيعات لكل يوم وساعة">${g}</div>
+    <div class="cap n" id="qcap">اضغط على أي خانة تشوف رقمها. الأغمق = مبيعات أكثر.</div>
+    <div class="foot n">من ${toAr(esc(Q.from))} إلى ${toAr(esc(Q.to))} · المتوسط على الأيام اللي فيها طلبات · الساعة = وقت تسجيل الطلب · بدون التطبيقات</div></section>`;
+}
 function renderRange() {
   const D = data, isW = D.kind === "week", T = D.total;
   const label = isW ? `${dshort.format(new Date(D.from + "T12:00:00Z"))} – ${dshort.format(new Date(D.end + "T12:00:00Z"))}` : `${monthName(D.from.slice(0, 7))} ${AR.format(+D.from.slice(0, 4)).replace("٬", "")}`;
@@ -557,6 +589,7 @@ function renderRange() {
   if (D.best && D.low) h += `<div class="extremes n"><button data-day="${D.best.d}"><span>أعلى يوم</span><b>${esc(dayName(D.best.d))}</b><em>${n(D.best.net)} ريال</em></button><button data-day="${D.low.d}"><span>أقل يوم</span><b>${esc(dayName(D.low.d))}</b><em>${n(D.low.net)} ريال</em></button></div>`;
   if (T.open) h += `<div class="case wait"><div class="t"><div class="ttl">طلبات ما انقفلت في الفترة: ${orders(T.open)}</div><div class="sub">ما انحسبت مبيعات. افتح يومها من الأعمدة للتفاصيل.</div></div></div>`;
   h += itemsHtml(D.items, D.kind === "week" ? "في الأسبوع" : "في الشهر") + dailyTopHtml(D.days);
+  h += quietHtml(D.quiet);
   const MM = D.meter;
   if (MM) h += `<section class="sec month" aria-label="هدف الشهر"><h2>متوسط ${monthName(D.from.slice(0, 7))} اليومي${D.withApps ? "" : " · المبيعات المباشرة"}</h2>
     <div class="line n"><span class="avg">${n(MM.avg)}</span> من ${n(MM.target)} ريال يوميًا · ${MM.left ? `<span class="left">المتبقي ${n(MM.left)}</span>` : `فوق الهدف بـ ${n(MM.over)}`} · <span class="pct">تحقق&nbsp;${n(MM.pct)}٪</span></div>
@@ -578,6 +611,7 @@ function wireRange() {
   $("prev").onclick = () => go(data.kind === "week" ? addDays(data.from, -7) : shiftMonth(data.from, -1));
   $("next").onclick = () => go(data.kind === "week" ? addDays(data.from, 7) : shiftMonth(data.from, 1));
   document.querySelectorAll("[data-day]").forEach(b => b.onclick = () => { mode = "day"; sel = b.dataset.day; openQ = null; load(); window.scrollTo({ top: 0 }); });
+  document.querySelectorAll("[data-qc]").forEach(b => b.onclick = () => { document.querySelectorAll("[data-qc]").forEach(x => x.setAttribute("aria-pressed", x === b)); $("qcap").textContent = b.dataset.qc; });
   document.querySelectorAll(".q > button").forEach(b => b.onclick = () => { const k = b.parentNode.dataset.q; openQ = openQ === k ? null : k; renderRange(); });
 }
 function wireSeg() {
