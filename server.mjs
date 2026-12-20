@@ -32,6 +32,7 @@ import { migrateLocation, neighbourhoodOf, findPoint, applyLocation } from "./lo
 import { migrateBlacklist, listBlacklist, markNoShow, recentPings, keyOf } from "./blacklist.mjs";
 import { migrateReports, startWeeklyJob, buildWeek, weekStartOf, customers } from "./reports.mjs";
 import { migrateReorder, reorderState, recordNudge } from "./reorder.mjs";
+import { migrateAppSales, appSalesState, saveAppSales } from "./appsales.mjs";
 import { migratePrefs, startTasteJob, tasteReport } from "./prefs.mjs";
 import { read as readInventorySheet } from "./sheets.mjs";
 // Private dated snapshots are not stock movements. Never rebase live counts here.
@@ -123,6 +124,7 @@ async function migrate() {
   await migrateTts(pool);
   await migrateGifts(pool);
   await migrateReorder(pool);
+  await migrateAppSales(pool);
   // one-off fix (2026-11-03): order #8 read "30 kabaji" as 2 × 20; it is 20 + 10 pieces
   const fix8 = await pool.query(`UPDATE orders SET items=$1, total=total-76+58, note=TRIM(BOTH ' ·' FROM note || ' · صُحّح: الكباجي ٣٠ = ٢٠ + ١٠'), updated=$2
     WHERE op_day='2026-11-03' AND num=8 AND items=$3`,
@@ -568,7 +570,7 @@ const server = http.createServer(async (req, res) => {
         }catch(e){console.error("finance:",e.code||e.name);return send(res,500,{error:"تعذّرت قراءة الحسابات أو حفظها. راجع السجل قبل المحاولة التالية"});}
       }
       const range = String(url.searchParams.get("range") || "day");
-      try { return send(res, 200, range === "week" || range === "month" ? await rangeView(pool, range, String(url.searchParams.get("d") || ""), await appsRows()) : await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows())); }
+      try { return send(res, 200, range === "week" || range === "month" ? await rangeView(pool, range, String(url.searchParams.get("d") || ""), await appsRows(pool)) : await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows(pool))); }
       catch (e) { console.log("dayview: " + e.message); return send(res, 500, { error: "ما قدرت أجيب اليوم" }); }
     }
     if (p === "/tv" && req.method === "GET") {
@@ -638,6 +640,8 @@ const server = http.createServer(async (req, res) => {
         if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: "origin" });
       }
       if (p === "/api/board/menu" && req.method === "GET") return send(res, 200, await getMenu());
+      if (p === "/api/board/appsales" && req.method === "GET") return send(res, 200, await appSalesState(pool, opDayOf(Date.now())));
+      if (p === "/api/board/appsales" && req.method === "POST") { const r = await saveAppSales(pool, await readBody(req, 2048), opDayOf(Date.now())); return send(res, r.error ? 400 : 200, r); }
       if (p === "/api/board/kiosk" && req.method === "POST") {
         if (limited("kiosk:" + clientIp(req), 40, 3600e3)) return send(res, 429, { error: "محاولات كثيرة" });
         const b = await readBody(req, 16 * 1024);

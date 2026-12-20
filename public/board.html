@@ -275,6 +275,11 @@ body{margin:0;padding-top:env(safe-area-inset-top,0px)}
 .pc.wa{border-color:var(--wa)}
 .pc .row a.sm{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .rawt{font-size:13px;color:var(--muted)}
+#apPanel .aprow{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+#apPanel .aprow b{grid-column:1/-1}
+#apPanel .aprow label,#apPanel .apday{display:grid;gap:4px;font-size:13px}
+#apPanel input{min-height:42px;font-size:16px}
+#apPanel .linkbtn{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
 .rep .aglist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .rep .agn{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:4px}
 .rep .agn .muted{font-size:13px}
@@ -355,6 +360,7 @@ select{font:inherit;width:100%;border:1px solid var(--line);background:var(--sur
         <button type="button" id="rwBtn">↩ مرتجع وهدر</button>
         <button type="button" id="drawerBtn">💵 الدرج: سحب وعدّ</button>
         <button type="button" id="blBtn">🚫 القائمة السوداء</button>
+        <button type="button" id="apBtn">📱 كشوف التطبيقات</button>
         <button type="button" id="weekChip" aria-expanded="false">🔒 مبيعات الأسبوع</button>
         <button type="button" id="repBtn">📊 التقارير</button>
         <button type="button" id="testBtn">🔔 جرّب الأصوات</button>
@@ -538,6 +544,16 @@ select{font:inherit;width:100%;border:1px solid var(--line);background:var(--sur
   <h3 class="kah">اليوم</h3>
   <div id="rwTot" class="muted"></div>
   <div id="rwList"></div>
+</section>
+<section class="blpanel" id="apPanel" hidden aria-label="كشوف التطبيقات">
+  <div class="blhead"><h2>📱 كشوف التطبيقات</h2><button class="btn ghost" id="apClose" type="button">إغلاق</button></div>
+  <p class="muted">اكتب مبيعات كل تطبيق ليوم مقفل من تقرير التطبيق نفسه (بسعر المنيو شامل الضريبة). كذا لوحة الإدارة تعرف مبيعات الفرع كاملة.</p>
+  <label class="apday">اليوم <input type="date" id="apDay"></label>
+  <div id="apForm"></div>
+  <p class="err" id="apErr" hidden></p>
+  <button class="btn primary" id="apSave" type="button">حفظ</button>
+  <h3 class="kah">آخر ١٤ يوم</h3>
+  <div id="apList"></div>
 </section>
 <section class="blpanel" id="kaPanel" hidden aria-label="تنبيه للمطبخ">
   <div class="blhead"><h2>📢 تنبيه للمطبخ</h2><button class="btn ghost" id="kaClose" type="button">إغلاق</button></div>
@@ -1299,6 +1315,28 @@ $("kaSend").onclick=async()=>{const text=$("kaText").value.trim();if(!text){toas
   catch(e){toast("ما انرسل، حاول مرة ثانية");}finally{$("kaSend").disabled=false;}};
 $("kaBar").addEventListener("click",async e=>{const b=e.target.closest("[data-kaack]");if(!b)return;b.disabled=true;
   try{await api("POST","/api/board/alert/"+b.dataset.kaack+"/ack",{name:DEV.name});await load();}catch(x){toast("ما انحفظ، حاول مرة ثانية");b.disabled=false;}});
+/* «📱 كشوف التطبيقات» (Hassan 2026-12-21): each platform's sales for a closed day, typed from the platform's report */
+const AP={st:null};
+function apYest(){return dayKey(-1);}
+function renderAp(){const st=AP.st;if(!st){$("apList").innerHTML=`<div class="empty">جارٍ التحميل…</div>`;return;}
+  const d=$("apDay").value;const cur=p=>st.rows.find(r=>r.d===d&&r.platform===p);
+  $("apForm").innerHTML=st.platforms.map((p,i)=>{const r=cur(p);return `<div class="aprow"><b>${esc(p)}</b>
+    <label>المبيعات (ريال) <input type="number" inputmode="decimal" min="0" step="0.5" id="apS${i}" value="${r?esc(r.sales):""}"></label>
+    <label>عدد الطلبات <input type="number" inputmode="numeric" min="0" step="1" id="apO${i}" value="${r&&r.orders!=null?esc(r.orders):""}" placeholder="اختياري"></label></div>`;}).join("");
+  const days=[];for(let i=1;i<=14;i++)days.push(dayKey(-i));
+  $("apList").innerHTML=`<div class="tblwrap"><table><thead><tr><th>اليوم</th>${st.platforms.map(p=>`<th>${esc(p)}</th>`).join("")}</tr></thead><tbody>${days.map(x=>`<tr><td><button type="button" class="linkbtn" data-apday="${x}">${esc(x)}</button></td>${st.platforms.map(p=>{const r=st.rows.find(y=>y.d===x&&y.platform===p);return `<td class="mono">${r?fmtN(r.sales):`<span class="muted">—</span>`}</td>`;}).join("")}</tr>`).join("")}</tbody></table></div>`;}
+async function loadAp(){try{AP.st=await api("GET","/api/board/appsales");}catch(e){AP.st=null;$("apList").innerHTML=`<div class="empty">ما قدرت أحمّل (${esc(e.code||e.message)})</div>`;return;}renderAp();}
+$("apBtn").onclick=()=>{$("moreMenu").hidden=true;if(!$("apDay").value)$("apDay").value=apYest();$("apDay").max=apYest();$("apErr").hidden=true;$("apPanel").hidden=false;loadAp();};
+$("apClose").onclick=()=>{$("apPanel").hidden=true;};
+$("apDay").addEventListener("change",renderAp);
+$("apList").addEventListener("click",e=>{const b=e.target.closest("[data-apday]");if(!b)return;$("apDay").value=b.dataset.apday;renderAp();window.scrollTo({top:0});$("apPanel").scrollTop=0;});
+$("apSave").onclick=async()=>{const st=AP.st;if(!st)return;const d=$("apDay").value;$("apErr").hidden=true;let n=0;
+  let by="";try{by=localStorage.getItem("mg-by")||"";}catch(x){}
+  try{for(let i=0;i<st.platforms.length;i++){const sv=$("apS"+i).value.trim();if(sv==="")continue;
+      await api("POST","/api/board/appsales",{d,platform:st.platforms[i],sales:sv,orders:$("apO"+i).value.trim(),by});n++;}
+    if(!n){$("apErr").textContent="اكتب مبيعات تطبيق واحد على الأقل";$("apErr").hidden=false;return;}
+    toast("انحفظت كشوف "+d);await loadAp();}
+  catch(e){$("apErr").textContent=e.message&&e.message!=="http"?e.message:"ما انحفظ";$("apErr").hidden=false;}};
 $("blBtn").onclick=()=>{$("moreMenu").hidden=true;renderBlack();$("blPanel").hidden=false;};
 $("moreBtn").onclick=e=>{e.stopPropagation();const h=!$("moreMenu").hidden;$("moreMenu").hidden=h;$("moreBtn").setAttribute("aria-expanded",String(!h));};
 document.addEventListener("click",e=>{if(!e.target.closest(".more"))$("moreMenu").hidden=true;});

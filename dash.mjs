@@ -15,6 +15,7 @@ import { drawerOf, drawerDetail, START as DRAWER_START } from "./drawer.mjs";
 import { dayPicture } from "./today.mjs";
 import { weekFigures, weekCustomers } from "./reports.mjs";
 import { getMenu } from "./menu.mjs";
+import { mergeApps, typedApps } from "./appsales.mjs";
 import { parseApps, parseWa, branchMonth, lastDay, series, week7, decide, TARGETS } from "./decisions.mjs";
 
 const APPS = ["chefz", "hunger", "keeta", "ninja"];
@@ -131,14 +132,18 @@ export async function tvData(pool, now = Date.now()) {
 
 // «مبيعات_التطبيقات» (written by Claude in Chrome and this board): daily rows only, per platform
 // 2026-11-30: Hunger Station daily rows say only "2026-11-10" in the period column, so the old filter dropped them all
-export async function appsRows() {
-  try { return parseApps(await read("مبيعات_التطبيقات", "A2:I")); } catch { return null; }
+// 2026-12-21: days typed on the board (⋯ → 📱 كشوف التطبيقات) fill what the sheet does not have (mergeApps: the sheet wins)
+export async function appsRows(pool) {
+  let sheet = null, typed = null;
+  try { sheet = parseApps(await read("مبيعات_التطبيقات", "A2:I")); } catch {}
+  if (pool) try { typed = await typedApps(pool); } catch (e) { console.log("appsales: " + e.message); }
+  return mergeApps(sheet, typed);
 }
 
 export async function adminData(pool, now = Date.now()) {
   const today = opDayOf(now);
   const days = await collectDays(pool, FIRST_DAY, today);
-  const appsAll = await appsRows();
+  const appsAll = await appsRows(pool);
   const apps = appsAll && appsAll.filter(a => a.from === a.to).map(a => ({ d: a.from, platform: a.platform, orders: a.orders, sales: a.sales }));
   const wa = await read("محادثات_واتساب", "A2:H").then(parseWa).catch(() => null);
   let decision = null;

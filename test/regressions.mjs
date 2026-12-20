@@ -775,3 +775,18 @@ import { pickReorder, reorderText } from "../reorder.mjs";
   assert.ok(reorderText("", "a").startsWith("هلا والله"));
   console.log("✓ reorder nudges: who, text and effect");
 }
+
+// Hassan 2026-12-21: app days typed on the board fill the gaps; the sheet's rows (monthly statements, reviewed days) win
+import { mergeApps } from "../appsales.mjs";
+{
+  const sheet = [{ platform: "هنقرستيشن", from: "2026-11-01", to: "2026-11-30", orders: 139, ordersKnown: true, sales: 11711 }];
+  const typed = [{ d: "2026-11-15", platform: "هنقرستيشن", orders: 4, sales: 300 }, { d: "2026-12-05", platform: "هنقرستيشن", orders: null, sales: 410 },
+    { d: "2026-12-05", platform: "ذا شفز", orders: 2, sales: 129.5 }];
+  const m = mergeApps(sheet, typed);
+  assert.equal(m.length, 3);
+  assert.ok(!m.some(a => a.from === "2026-11-15"));
+  assert.deepEqual(m.find(a => a.platform === "هنقرستيشن" && a.from === "2026-12-05"), { platform: "هنقرستيشن", from: "2026-12-05", to: "2026-12-05", orders: 0, ordersKnown: false, sales: 410, typed: true });
+  assert.equal(mergeApps(null, null), null);
+  assert.equal(mergeApps(null, typed).length, 3);
+  console.log("✓ typed app days merge under the sheet");
+}
