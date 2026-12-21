@@ -15,5 +15,6 @@ fs.writeFileSync("public/tv.html", withLogo(fs.readFileSync("src/tv.template.htm
 fs.writeFileSync("public/admin.html", withLogo(fs.readFileSync("src/admin.template.html", "utf8")));
 fs.writeFileSync("public/admin2.html", withLogo(fs.readFileSync("src/admin2.template.html", "utf8"))); // «إدارة مينيقيش» للجوال، معاينة (Hassan 2026-12-04)
 fs.writeFileSync("public/kiosk.html", withLogo(fs.readFileSync("src/kiosk.template.html", "utf8"))); // «شاشة العميل» (Hassan 2026-11-26)
+fs.writeFileSync("public/finance.html", withLogo(fs.readFileSync("src/finance.template.html", "utf8"))); // «المحاسبة» (Hassan 2026-12-21: «ارفعها الى ١٠ من ١٠»)
 fs.writeFileSync("public/supplies.html", withLogo(fs.readFileSync("src/supplies.template.html", "utf8"))); // «المشتريات» (Hassan 2026-11-26)
 console.log("built public/board.html, public/login.html");

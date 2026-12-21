@@ -1,5 +1,6 @@
-const fixed={salaries:'الرواتب',rent:'إيجار المحل',housing:'سكن العمال',owner:'راتب المالك',net:'الإنترنت',permits:'الإقامات والتأمين',subs:'الاشتراكات'};
+export const fixed={salaries:'الرواتب',rent:'إيجار المحل',housing:'سكن العمال',owner:'راتب المالك',net:'الإنترنت',permits:'الإقامات والتأمين',subs:'الاشتراكات'};
 export const variable=['gas','utilities','ads','other'];
+const sheetVar={gas:'الغاز',utilities:'الكهرباء والماء',ads:'تسويق'};
 const month=(m,i)=>new Date(Date.UTC(+m.slice(0,4),+m.slice(5)-1+i,1)).toISOString().slice(0,7);
 const day=x=>typeof x==='number'?new Date((x-25569)*86400000).toISOString().slice(0,7):String(x).trim();
 function number(x){
@@ -15,9 +16,12 @@ export function plan(from,to,table,actual){
   for(const key of [...Object.keys(fixed),...variable]){
    let total=null,source='ناقص',confirmed=false;
    if(fixed[key]){
+    // Hassan 2026-12-21: a monthly amount saved once on the page carries forward until he saves another; else the sheet's
+    const saved=Object.keys(actual||{}).filter(x=>x<=m&&Number.isFinite(actual[x]?.[key]?.amount)).sort().pop();
+    if(saved){total=actual[saved][key].amount;confirmed=true;source='مسجّل من '+saved}
     const row=table?.find(r=>String(r[0]).startsWith(fixed[key]));
     const col=columns.find(([d])=>d<=m);
-    if(col&&row){
+    if(!saved&&col&&row){
      total=number(row[col[1]]);
      if(total!=null)source='شهري من الشيت '+col[0];
     }
@@ -28,8 +32,15 @@ export function plan(from,to,table,actual){
     }else{
      const previous=[-3,-2,-1].map(i=>at(month(m,i)));
      const count=previous.filter(Number.isFinite).length;
-     if(count===3){total=Math.round(previous.reduce((a,b)=>a+b)*100/3)/100;source='تقدير من ٣ أشهر فعلية'}
-     else source='ناقص • متاح '+count+' من ٣ أشهر فعلية';
+     const got=previous.filter(Number.isFinite);
+     if(count){total=Math.round(got.reduce((a,b)=>a+b)*100/count)/100;source=count===3?'تقدير من ٣ أشهر فعلية':'تقدير من '+(count===1?'شهر واحد':'شهرين')+' فقط'}
+     else{
+      // no bill saved yet: the monthly figure in the sheet «الأرباح_والخسائر» (pricing agent, amounts with VAT), as an estimate
+      const row=sheetVar[key]&&table?.find(r=>String(r[0]).startsWith(sheetVar[key]));
+      const col=columns.find(([d])=>d<=m),v=row&&col?number(row[col[1]]):null;
+      if(v!=null){total=v;source='تقدير من الشيت '+col[0]}
+      else source='ناقص • ما فيه فاتورة مسجّلة';
+     }
     }
    }
    const cents=d=>Math.round(total*100*d/n);

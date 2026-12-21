@@ -565,7 +565,9 @@ const server = http.createServer(async (req, res) => {
         if(!["GET","POST"].includes(req.method))return send(res,405,{error:"method"});
         if(req.method==="POST"&&req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(res,403,{error:"origin"});
         try{
-          const data=await finance(pool,url.searchParams.get("from"),url.searchParams.get("to"),req.method==="POST"?await readBody(req):null);
+          // local testing only: DEV_ALLOW_LOCAL + DEV_SHEETS_DIR serve sheet tabs from JSON files (never set on Render)
+          const devRead=process.env.DEV_ALLOW_LOCAL&&process.env.DEV_SHEETS_DIR?async t=>JSON.parse(fs.readFileSync(path.join(process.env.DEV_SHEETS_DIR,t+".json"),"utf8")):undefined;
+          const data=await finance(pool,url.searchParams.get("from"),url.searchParams.get("to"),req.method==="POST"?await readBody(req):null,devRead);
           return send(res,data.error?400:200,data);
         }catch(e){console.error("finance:",e.code||e.name);return send(res,500,{error:"تعذّرت قراءة الحسابات أو حفظها. راجع السجل قبل المحاولة التالية"});}
       }

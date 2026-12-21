@@ -6,6 +6,8 @@ import {opDayOf,addDays} from './dash.mjs';
 import {read} from './sheets.mjs';
 import {PLATFORMS} from './decisions.mjs';
 import {unifiedName} from './subsidy.mjs';
+import {estimate,foodRatio,takeRates,LABELS} from './profit.mjs';
+import {fixed as fixedCosts} from './expenses.mjs';
 const channels={hunger:'هنقرستيشن',chefz:'ذا شفز',keeta:'كيتا',ninja:'نينجا'};
 const money=x=>Math.round((x+Number.EPSILON)*100)/100;
 const sum=(a,f)=>money(a.reduce((t,v)=>t+f(v),0));
@@ -18,7 +20,8 @@ export function statements(rows,from,to,extra=[]){
  const parsed=(rows||[]).map(r=>{
   const m=dateText(r[7]).trim().match(/^(\d{4}-\d\d-\d\d)(?:\s*إلى\s*(\d{4}-\d\d-\d\d))?$/);
   if(!m||!good(m[1])||!good(m[2]||m[1]))return null;
-  return {name:String(r[1]||'').trim(),start:m[1],end:m[2]||m[1],sales:num(r[3]),deposit:num(r[6])};
+  const disc=num(r[4]),fees=num(r[5]);
+  return {name:String(r[1]||'').trim(),start:m[1],end:m[2]||m[1],sales:num(r[3]),deposit:num(r[6]),take:disc!=null&&fees!=null?disc+fees:null};
  }).filter(x=>x&&x.start<=to&&x.end>=from&&x.name);
  return [...new Set([...PLATFORMS,...extra,...parsed.map(x=>x.name)])].map(name=>{
   const a=parsed.filter(x=>x.name===name), seen=new Set();let conflict=false;
@@ -26,8 +29,11 @@ export function statements(rows,from,to,extra=[]){
    if(r.start<from||r.end>to||r.end<r.start||r.sales==null){conflict=true;break}
    for(const d of dates)if(d>=r.start&&d<=r.end){if(seen.has(d))conflict=true;seen.add(d)}
   }
-  return {name,days:seen.size,conflict,sales:!conflict&&seen.size?sum(a,x=>x.sales):null,
-  deposit:!conflict&&seen.size&&a.every(x=>x.deposit!=null)?sum(a,x=>x.deposit):null};
+  const ok=!conflict&&seen.size;
+  return {name,days:seen.size,conflict,sales:ok?sum(a,x=>x.sales):null,
+  deposit:ok&&a.every(x=>x.deposit!=null)?sum(a,x=>x.deposit):null,
+  // what the platform kept = discounts on the restaurant + commission and every fee (not «paid to us», which carries opening balances)
+  withTake:ok?sum(a.filter(x=>x.take!=null),x=>x.sales):0,takeSum:ok?sum(a.filter(x=>x.take!=null),x=>x.take):0,noTake:ok?sum(a.filter(x=>x.take==null),x=>x.sales):0};
  });
 }
 export const fields={
@@ -117,14 +123,36 @@ export async function finance(pool,from,to,b=null,reader=read){
     COALESCE((SELECT -sum(amount) FROM cash_moves WHERE inv_id=i.id),0)+
     COALESCE((SELECT sum(amount) FROM pinv_payments WHERE inv_id=i.id),0) AS paid
     FROM pinvoices i JOIN suppliers s ON i.supplier_id=s.id WHERE i.inv_date BETWEEN $1 AND $2 ORDER BY i.id`);
-  const r=review({orders,returns,invoices,counts,apps,menu,fallback,from,to});
+  // 2026-12-21: app days typed on the board (⋯ → كشوف التطبيقات) join where no sheet statement covers that platform and day
+  const typed=(await db.query("SELECT to_regclass('public.app_sales') AS t")).rows[0].t?await rows("SELECT op_day::text AS d,platform,orders,sales::float AS sales FROM app_sales WHERE op_day BETWEEN $1 AND $2 ORDER BY op_day"):[];
+  const covers=(x,t)=>{const m=dateText(x[7]).trim().match(/^(\d{4}-\d\d-\d\d)(?:\s*إلى\s*(\d{4}-\d\d-\d\d))?$/);return m&&String(x[1]||'').trim()===t.platform&&m[1]<=t.d&&(m[2]||m[1])>=t.d};
+  const extraApps=typed.filter(t=>!(apps||[]).some(x=>covers(x,t))).map(t=>[t.d,t.platform,t.orders,t.sales,null,null,null,t.d]);
+  const allApps=apps===null&&!extraApps.length?null:[...(apps||[]),...extraApps];
+  const waste=(await rows("SELECT count(*)::int AS n,count(*) FILTER (WHERE cost IS NULL)::int AS miss,COALESCE(sum(cost),0)::float AS s FROM returns_waste WHERE kind='waste' AND op_day BETWEEN $1 AND $2"))[0];
+  const cardSales=sum((await rows("SELECT total,delivery_fee,type,source FROM orders WHERE op_day BETWEEN $1 AND $2 AND status='done' AND pay='card'")).filter(o=>!channels[o.source]),o=>Math.max(0,+o.total-feeOf(o)));
+  const r=review({orders,returns,invoices,counts,apps:allApps,menu,fallback,from,to});
+  r.appReadable=apps!==null;r.appTyped=extraApps.length;
   const records=async()=>{const a={};
-   for(const x of (await db.query("SELECT DISTINCT ON (month,item) month,item,amount,ref,id FROM mg_month_cost WHERE month BETWEEN to_char($1::date-interval '3 months','YYYY-MM') AND to_char($2::date,'YYYY-MM') ORDER BY month,item,id DESC",[from,to])).rows)
+   for(const x of (await db.query("SELECT DISTINCT ON (month,item) month,item,amount,ref,id FROM mg_month_cost WHERE month<=to_char($1::date,'YYYY-MM') ORDER BY month,item,id DESC",[to])).rows)
     (a[x.month]??={})[x.item]={amount:x.amount==null?null:Number(x.amount),ref:x.ref,id:x.id};
    return a};
   const base=r.fingerprint;
+  const costs=new Map();
+  for(const [n,,,,c] of menu||[])if(n&&num(c)>0)costs.set(n,num(c));
+  for(const [n,,c] of fallback||[])if(n&&!costs.has(n)&&num(c)>0)costs.set(n,num(c));
+  const food=foodRatio(ledger(orders,returns).sold,costs,l=>unifiedName(l,[...costs.keys()]),feeOf);
+  const rates=takeRates(apps);
   async function refresh(){
    r.plan=plan(from,to,table,await records());
+   const cr=Object.keys(r.plan.actual).filter(m=>Number.isFinite(r.plan.actual[m]?.cardRate?.amount)).sort().pop();
+   r.cardRate=cr?r.plan.actual[cr].cardRate.amount:null;
+   // a platform's cut saved on the page (from its contract) wins over the history of its monthly statements
+   const rateNow={...rates},rateSrc={};
+   for(const p of r.statement.map(x=>x.name)){const k='take:'+p,mm=Object.keys(r.plan.actual).filter(m=>Number.isFinite(r.plan.actual[m]?.[k]?.amount)).sort().pop();
+    if(mm){rateNow[p]=r.plan.actual[mm][k].amount/100;rateSrc[p]='من العقد (مسجّل '+mm+')'}}
+   r.takeSaved=Object.fromEntries(Object.entries(rateSrc).map(([p])=>[p,Math.round(rateNow[p]*1e4)/100]));
+   r.est=estimate({days:r.days,directSales:r.sales,statement:r.statement,rates:rateNow,rateSrc,food,waste:{cost:money(waste.s),count:waste.n,missing:waste.miss},plan:r.plan,cardRate:r.cardRate,cardSales});
+   r.food=food;r.rates=rates;r.cardSales=cardSales;
    r.fingerprint=createHash('sha256').update(base+JSON.stringify(r.plan)).digest('hex');
   }
   await refresh();
@@ -132,11 +160,18 @@ export async function finance(pool,from,to,b=null,reader=read){
   const version=history[0]?.version||0;
   if(b){
    if(b.version!==version||b.fingerprint!==r.fingerprint)throw Error('stale');
-   if(b.bill){
-    const {month,item,amount,ref}=b.bill;
-    const n=amount===null?null:num(amount);
-    if(typeof month!=='string'||!good(month+'-01')||month>to.slice(0,7)||month<new Date(Date.UTC(+from.slice(0,4),+from.slice(5,7)-4,1)).toISOString().slice(0,7)||!variable.includes(item)||typeof ref!=='string'||!ref.trim()||ref.length>160||(amount!==null&&(n==null||n<0||n>1e9)))throw Error('invalid');
-    await db.query('INSERT INTO mg_month_cost(month,item,amount,ref) VALUES($1,$2,$3,$4)',[month,item,n==null?null:money(n),ref.trim()]);
+   const bills=Array.isArray(b.bills)?b.bills:b.bill?[b.bill]:null;
+   if(bills){
+    // monthly bills (gas, power, ads, other) and, since 2026-12-21, the fixed monthly costs and the card fee rate saved once
+    const takes=[...new Set([...PLATFORMS,...r.statement.map(x=>x.name)])].map(p=>'take:'+p);
+    const items=[...variable,...Object.keys(fixedCosts),'cardRate',...takes];
+    if(!bills.length||bills.length>12)throw Error('invalid');
+    for(const x of bills){
+     const {month,item,amount,ref}=x||{};
+     const n=amount===null?null:num(amount);
+     if(typeof month!=='string'||!good(month+'-01')||month>to.slice(0,7)||month<'2025-10'||!items.includes(item)||typeof ref!=='string'||!ref.trim()||ref.length>160||(amount!==null&&(n==null||n<0||n>(item==='cardRate'?10:takes.includes(item)?100:1e9))))throw Error('invalid');
+     await db.query('INSERT INTO mg_month_cost(month,item,amount,ref) VALUES($1,$2,$3,$4)',[month,item,n==null?null:money(n),ref.trim()]);
+    }
     await refresh();
    }else{
    const v={};
@@ -158,7 +193,7 @@ export async function finance(pool,from,to,b=null,reader=read){
   const last=history[0]?.data;
   const input=last?.values||{},merged={...r.plan.values,...input};
   const estimated=r.plan.rows.some(x=>variable.includes(x.key)&&!x.confirmed&&input[x.key]==null);
-  return {...r,history,fields,today,estimated,missing:Object.keys(fields).filter(k=>merged[k]==null),
+  return {...r,history,fields,labels:LABELS,fixedKeys:Object.keys(fixedCosts),today,estimated,missing:Object.keys(fields).filter(k=>merged[k]==null),
    stale:!!last&&last.fingerprint!==r.fingerprint,calc:calculate(merged,r.sales)};
  }catch(e){
   await db.query('ROLLBACK');

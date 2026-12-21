@@ -790,3 +790,29 @@ import { mergeApps } from "../appsales.mjs";
   assert.equal(mergeApps(null, typed).length, 3);
   console.log("✓ typed app days merge under the sheet");
 }
+
+// 2026-12-21 المحاسبة «١٠ من ١٠»: food cost line by line, platform take from past statements, missing monthly cost stops the profit
+import { foodRatio, takeRates, estimate } from "../profit.mjs";
+{
+  const costs = new Map([["كب بيتزا", 10]]);
+  const f = foodRatio([{ total: 92, delivery_fee: 0, items: "1 × كب بيتزا — 46 ريال\n1 × شي جديد — 46 ريال" }], costs, () => null, () => 0);
+  assert.equal(f.ratio, Math.round(1e4 * 10 / 40) / 1e4);
+  assert.equal(f.coverage, 50);
+  assert.deepEqual(f.unmatched, [["شي جديد", 1]]);
+  assert.deepEqual(takeRates([["x", "هنقرستيشن", 1, 100, 10, 15, 30, "x"], ["x", "هنقرستيشن", 1, 100, "غير متوفر", null, null, "x"]]), { "هنقرستيشن": 0.25 });
+  const base = { days: 1, directSales: 115, statement: [], rates: {}, food: { ratio: 0.3, coverage: 90 }, waste: { cost: 0, count: 0, missing: 0 }, cardRate: null, cardSales: 0 };
+  const noRent = estimate({ ...base, plan: { values: {}, rows: [] } });
+  assert.equal(noRent.profit, null);
+  assert.ok(noRent.missing.some(m => m.key === "salaries"));
+  const keys = ["salaries", "rent", "housing", "owner", "net", "permits", "subs"];
+  const all = estimate({ ...base, plan: { values: Object.fromEntries(keys.map(k => [k, k === "rent" ? 20 : 0])), rows: [] } });
+  assert.equal(all.profit, 100 - 30 - 20);
+  assert.ok(all.left.some(m => m.key === "gas"));
+  assert.equal(all.breakEven, Math.round(20 / ((100 - 30) / 115) * 100) / 100);
+  const chefz = estimate({ ...base, plan: { values: Object.fromEntries(keys.map(k => [k, 0])), rows: [] }, statement: [{ name: "ذا شفز", days: 1, sales: 115, withTake: 0, takeSum: 0, noTake: 115 }] });
+  assert.equal(chefz.profit, 100 - 30);
+  assert.ok(chefz.left.some(m => m.rate === "ذا شفز"));
+  const withRate = estimate({ ...base, rates: { "ذا شفز": 0.3 }, plan: { values: Object.fromEntries(keys.map(k => [k, 0])), rows: [] }, statement: [{ name: "ذا شفز", days: 1, sales: 115, withTake: 0, takeSum: 0, noTake: 115 }] });
+  assert.equal(withRate.lines.find(l => l.key === "take").amount, 34.5);
+  console.log("✓ finance estimate: line costs, platform take, missing stops profit");
+}
