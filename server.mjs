@@ -266,18 +266,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-21 (removed in the next commit): what stock counts and priced invoice lines exist, for valuing the count
-  setTimeout(async () => { try {
-    const t = (await pool.query("SELECT to_regclass('public.mg_inventory_log') AS t")).rows[0].t;
-    const log = t ? (await pool.query("SELECT id, recorded::date::text AS d, data->>'kind' AS kind, data->>'name' AS name, data->>'unit' AS unit, data->>'qty' AS qty FROM mg_inventory_log ORDER BY id")).rows : [];
-    console.log("probe-inv: rows=" + log.length + " " + JSON.stringify(log.slice(0, 80)));
-    const inv = (await pool.query("SELECT id, inv_date::text AS d, status, jsonb_array_length(lines) AS n, total FROM pinvoices ORDER BY id")).rows;
-    console.log("probe-pinv: " + JSON.stringify(inv));
-    const lines = (await pool.query("SELECT i.id, i.inv_date::text AS d, l->>'name' AS name, l->>'unit' AS unit, l->>'factor' AS f, l->>'base' AS base, l->>'billed' AS billed, l->>'price' AS price FROM pinvoices i, jsonb_array_elements(i.lines) l WHERE i.status='done' ORDER BY i.id")).rows;
-    console.log("probe-lines: n=" + lines.length + " " + JSON.stringify(lines.slice(0, 120)));
-    const sm = (await pool.query("SELECT item, base, count(*)::int AS n, sum(qty)::float AS q FROM stock_moves GROUP BY 1,2 ORDER BY 1")).rows;
-    console.log("probe-stock: " + JSON.stringify(sm));
-  } catch (e) { console.log("probe: " + e.message); } }, 4000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
