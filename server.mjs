@@ -269,7 +269,7 @@ async function migrate() {
   // Hassan 2026-12-21 13:15 «طلب رقم 1 غير وقت الاستلام»: the customer of #1 (…2283) wrote at 10:43 «اي خمس العصر»; the shop
   // answered without an approval phrase, so the card stayed at 14:30. Once only (the WHERE holds the old time).
   {
-    const r = await pool.query("UPDATE orders SET due=1766325600000, note=TRIM(BOTH ' ·' FROM '⏰ الوقت من الواتساب 17:00 (كان 14:30) · ' || COALESCE(note,'')), updated=$1 WHERE id=2197 AND num=1 AND op_day='2026-12-21' AND due=1766316600000 AND status IN ('new','prep') RETURNING num", [Date.now()]);
+    const r = await pool.query("UPDATE orders SET due=1797861600000, note=TRIM(BOTH ' ·' FROM '⏰ الوقت من الواتساب 17:00 (كان 14:30) · ' || COALESCE(note,'')), updated=$1 WHERE id=2197 AND num=1 AND op_day='2026-12-21' AND due=1797852600000 AND status IN ('new','prep') RETURNING num", [Date.now()]);
     if (r.rowCount) console.log("fix: #1 2026-12-21 time 14:30 → 17:00 (Hassan)");
   }
   await pool.query(`
