@@ -266,18 +266,12 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-21 (removed in the next commit): order #1 of 20 and 21 Dec, its time changes and its chat (Hassan: «طلب رقم 1 غير وقت الاستلام»)
-  setTimeout(async () => { try {
-    const os = (await pool.query("SELECT id,op_day::text AS d,num,source,type,status,entered_by,right(phone,4) AS ph,area,items,total,note,due,created,updated,confirmed_at,raw->>'dayText' AS day_text,raw->>'timeLabel' AS time_label,raw->>'asap' AS asap FROM orders WHERE num=1 AND op_day >= '2026-12-20' ORDER BY op_day")).rows;
-    const t = ms => ms ? new Date(+ms + 3 * 3600e3).toISOString().slice(5, 16) : null;
-    for (const o of os) {
-      console.log("probe-o1: " + JSON.stringify({ ...o, due: t(o.due), created: t(o.created), updated: t(o.updated), confirmed_at: t(o.confirmed_at) }));
-      const ev = (await pool.query("SELECT id,kind,from_status,to_status,due,at FROM order_events WHERE order_id=$1 ORDER BY id", [o.id])).rows;
-      console.log("probe-o1-ev: " + JSON.stringify(ev.map(e => ({ ...e, due: t(e.due), at: t(e.at) }))));
-      if (o.ph) { const m = (await pool.query("SELECT kind,dir,body,at FROM wa_messages WHERE right(wa_from,4)=$1 ORDER BY at DESC LIMIT 14", [o.ph])).rows;
-        console.log("probe-o1-wa: " + JSON.stringify(m.reverse().map(x => ({ k: x.kind, d: x.dir, b: String(x.body || "").slice(0, 200), at: t(x.at) })))); }
-    }
-  } catch (e) { console.log("probe: " + e.message); } }, 4000);
+  // Hassan 2026-12-21 13:15 «طلب رقم 1 غير وقت الاستلام»: the customer of #1 (…2283) wrote at 10:43 «اي خمس العصر»; the shop
+  // answered without an approval phrase, so the card stayed at 14:30. Once only (the WHERE holds the old time).
+  {
+    const r = await pool.query("UPDATE orders SET due=1766325600000, note=TRIM(BOTH ' ·' FROM '⏰ الوقت من الواتساب 17:00 (كان 14:30) · ' || COALESCE(note,'')), updated=$1 WHERE id=2197 AND num=1 AND op_day='2026-12-21' AND due=1766316600000 AND status IN ('new','prep') RETURNING num", [Date.now()]);
+    if (r.rowCount) console.log("fix: #1 2026-12-21 time 14:30 → 17:00 (Hassan)");
+  }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
