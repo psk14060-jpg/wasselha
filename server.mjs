@@ -21,8 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { readEdit, migrateWa, handleWebhook, recentReviews, readTranscript, lastKnownPoint, busyReady } from "./wa.mjs";
-import { planEdit as probePlan } from "./edits.mjs"; // ONE-OFF
+import { migrateWa, handleWebhook, recentReviews, readTranscript, lastKnownPoint, busyReady } from "./wa.mjs";
 import { priceKiosk } from "./kiosk.mjs";
 import { nextReady, openOf } from "./capacity.mjs";
 import { migrateReader, recordCorrection, evalReader, readerVersion } from "./reader.mjs";
@@ -267,19 +266,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-22 (removed in the next commit): the real reader on edit chats, read only, nothing is written
-  setTimeout(async () => { try {
-    const menu = await getMenu(), at = Date.parse("2026-12-21T10:43:00+03:00"), items = "1 × كباجي جبن سائل برشة سكر 20 قطعة — 38 ريال\n1 × كباجي جبن سائل برشة سكر 10 قطع — 20 ريال";
-    const o = { num: 1, status: "new", type: "del", area: "العزيزية", delivery_fee: 0, total: 58, due: Date.parse("2026-12-21T14:30:00+03:00"), note: "", items };
-    const w = (await pool.query("SELECT wa_from FROM orders WHERE id=2197")).rows[0]?.wa_from;
-    const real = (await pool.query("SELECT dir, body, at FROM wa_messages WHERE wa_from=$1 AND at BETWEEN $2 AND $3 AND body<>'' ORDER BY at", [w, at - 10 * 60e3, at + 60e3])).rows;
-    const chat = (...l) => [...l.map(x => ({ dir: x[0] === "م" ? "out" : "in", body: x.slice(2), at })), { dir: "out", body: "تم تعديل الطلب", at }];
-    for (const [name, rows] of [["real#1", [...real, { dir: "out", body: "تم تعديل الطلب", at }]], ["add", chat("ع زيدوا بوكس كب بيتزا ٢٨", "م ابشر")], ["remove", chat("ع شيلوا العشرة خلوها ٢٠ بس", "م تمام")],
-      ["pickup+tomorrow", chat("ع اقدر اخليه بكره نفس الوقت؟ وبستلم من المحل", "م اي تمام")], ["question", chat("ع عندكم نوتيلا؟", "م اي عندنا", "ع طيب المرة الجاية")]]) {
-      const r = await readEdit(process.env.ANTHROPIC_API_KEY, rows, o, at, menu).catch(e => ({ err: e.message }));
-      console.log("probe-edit " + name + ": " + (r.err || JSON.stringify({ said: r.said, p: r.p, plan: probePlan(o, r.p, r.built, r.said, at) })).slice(0, 1500));
-    }
-  } catch (e) { console.log("probe-edit: " + e.message); } }, 6000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
