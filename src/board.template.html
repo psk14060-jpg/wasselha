@@ -622,7 +622,8 @@ function render(){
   $("batchBar").innerHTML=tips.map(b=>{const lt=b.late.map((x,i)=>fmtClock(b.arrive[i])+(x>0?` (+${x} د)`:x<0?` (قبل بـ ${-x} د)`:""));
     return `<div class="btip"><span>🛵 مندوب واحد يوصّل ${b.nums.map((n,i)=>"#"+n+(b.areas[i]?" ("+esc(b.areas[i])+")":"")).join(" ثم ")} — يطلع ${fmtClock(b.out)}، يوصل ${lt.join(" و ")}</span><span class="bbtns"><button type="button" class="btn primary sm" data-batch="${esc(b.key)}">دمج</button><button type="button" class="btn ghost sm" data-batchno="${esc(b.key)}">تجاهل</button></span></div>`;}).join("");
   const rv=S.reviews||[]; $("revBar").hidden=!rv.length;
-  $("revBar").textContent=rv.length?"⚠ اعتمدتوا محادثة بدون أصناف — ما انضاف طلب. افتحوا المحادثة: "+rv.map(x=>x.phone+(x.name?" ("+x.name+")":"")).join("، "):"";
+  const who=x=>x.phone+(x.name?" ("+x.name+")":""),rvA=rv.filter(x=>!x.edit),rvE=rv.filter(x=>x.edit);
+  $("revBar").textContent=[rvA.length?"⚠ اعتمدتوا محادثة بدون أصناف — ما انضاف طلب. افتحوا المحادثة: "+rvA.map(who).join("، "):"",...rvE.map(x=>"⚠ كتبتوا «تم تعديل الطلب» وما تعدّل شي — "+who(x)+": "+x.edit)].filter(Boolean).join(" · ");
   const bp=S.blackPings||[]; $("blBar").hidden=!bp.length;
   $("blBar").textContent=bp.length?"🚫 عميل في القائمة السوداء يراسلكم الآن: "+bp.map(x=>"0"+x.key.slice(3)+(x.name?" ("+x.name+")":"")).join("، ")+" — ما جاء لطلب سابق، اعتذروا منه":"";
   /* kitchen alerts: shown on every screen until «تم»; «تنبيه تنبيه» now and every minute, not on the device that sent it */

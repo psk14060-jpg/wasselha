@@ -21,7 +21,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { migrateWa, handleWebhook, recentReviews, readTranscript, lastKnownPoint, busyReady } from "./wa.mjs";
+import { readEdit, migrateWa, handleWebhook, recentReviews, readTranscript, lastKnownPoint, busyReady } from "./wa.mjs";
+import { planEdit as probePlan } from "./edits.mjs"; // ONE-OFF
 import { priceKiosk } from "./kiosk.mjs";
 import { nextReady, openOf } from "./capacity.mjs";
 import { migrateReader, recordCorrection, evalReader, readerVersion } from "./reader.mjs";
@@ -266,12 +267,19 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // Hassan 2026-12-21 13:15 «طلب رقم 1 غير وقت الاستلام»: the customer of #1 (…2283) wrote at 10:43 «اي خمس العصر»; the shop
-  // answered without an approval phrase, so the card stayed at 14:30. Once only (the WHERE holds the old time).
-  {
-    const r = await pool.query("UPDATE orders SET due=1797861600000, note=TRIM(BOTH ' ·' FROM '⏰ الوقت من الواتساب 17:00 (كان 14:30) · ' || COALESCE(note,'')), updated=$1 WHERE id=2197 AND num=1 AND op_day='2026-12-21' AND due=1797852600000 AND status IN ('new','prep') RETURNING num", [Date.now()]);
-    if (r.rowCount) console.log("fix: #1 2026-12-21 time 14:30 → 17:00 (Hassan)");
-  }
+  // ONE-OFF 2026-12-22 (removed in the next commit): the real reader on edit chats, read only, nothing is written
+  setTimeout(async () => { try {
+    const menu = await getMenu(), at = Date.parse("2026-12-21T10:43:00+03:00"), items = "1 × كباجي جبن سائل برشة سكر 20 قطعة — 38 ريال\n1 × كباجي جبن سائل برشة سكر 10 قطع — 20 ريال";
+    const o = { num: 1, status: "new", type: "del", area: "العزيزية", delivery_fee: 0, total: 58, due: Date.parse("2026-12-21T14:30:00+03:00"), note: "", items };
+    const w = (await pool.query("SELECT wa_from FROM orders WHERE id=2197")).rows[0]?.wa_from;
+    const real = (await pool.query("SELECT dir, body, at FROM wa_messages WHERE wa_from=$1 AND at BETWEEN $2 AND $3 AND body<>'' ORDER BY at", [w, at - 10 * 60e3, at + 60e3])).rows;
+    const chat = (...l) => [...l.map(x => ({ dir: x[0] === "م" ? "out" : "in", body: x.slice(2), at })), { dir: "out", body: "تم تعديل الطلب", at }];
+    for (const [name, rows] of [["real#1", [...real, { dir: "out", body: "تم تعديل الطلب", at }]], ["add", chat("ع زيدوا بوكس كب بيتزا ٢٨", "م ابشر")], ["remove", chat("ع شيلوا العشرة خلوها ٢٠ بس", "م تمام")],
+      ["pickup+tomorrow", chat("ع اقدر اخليه بكره نفس الوقت؟ وبستلم من المحل", "م اي تمام")], ["question", chat("ع عندكم نوتيلا؟", "م اي عندنا", "ع طيب المرة الجاية")]]) {
+      const r = await readEdit(process.env.ANTHROPIC_API_KEY, rows, o, at, menu).catch(e => ({ err: e.message }));
+      console.log("probe-edit " + name + ": " + (r.err || JSON.stringify({ said: r.said, p: r.p, plan: probePlan(o, r.p, r.built, r.said, at) })).slice(0, 1500));
+    }
+  } catch (e) { console.log("probe-edit: " + e.message); } }, 6000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
@@ -411,6 +419,24 @@ async function insertOrder(o) {
   } finally { client.release(); }
 }
 
+// moving a booking to another day: it takes the next number of that day (board edit, and «تم تعديل الطلب» in WhatsApp)
+async function moveDay(id, due) {
+  const cur = await pool.query("SELECT op_day::text AS d FROM orders WHERE id=$1", [id]);
+  if (!cur.rows.length) return false;
+  const nd = opDayOf(due);
+  if (nd === cur.rows[0].d) return true;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["day:" + nd]);
+    const neg = (await client.query("SELECT num < 0 AS neg FROM orders WHERE id=$1", [id])).rows[0]?.neg;
+    const { rows: [{ n }] } = await client.query(neg ? "SELECT LEAST(COALESCE(MIN(num),0),0)-1 AS n FROM orders WHERE op_day=$1" : "SELECT GREATEST(COALESCE(MAX(num),0),0)+1 AS n FROM orders WHERE op_day=$1", [nd]);
+    await client.query("UPDATE orders SET op_day=$1, num=$2 WHERE id=$3", [nd, n, id]);
+    await client.query("COMMIT");
+  } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+  return true;
+}
+
 function cleanDue(v) {
   const now = Date.now();
   const d = Number(v);
@@ -533,7 +559,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST") {
         const b = await readBody(req, 512 * 1024);
         send(res, 200, { ok: true });
-        handleWebhook(b, { pool, insertOrder, applyGift, log: m => console.log(m) }).catch(e => console.error("webhook", e));
+        handleWebhook(b, { pool, insertOrder, applyGift, moveDay, log: m => console.log(m) }).catch(e => console.error("webhook", e));
         return;
       }
       return send(res, 405, { error: "method" });
@@ -899,21 +925,7 @@ const server = http.createServer(async (req, res) => {
         if (b.source !== undefined) { if (!SOURCES.includes(b.source)) return send(res, 400, { error: "source" }); put("source", b.source); }
         if (b.due !== undefined) {
           const d = cleanDue(b.due); if (!d) return send(res, 400, { error: "bad_due" });
-          const cur = await pool.query("SELECT op_day FROM orders WHERE id=$1", [m[1]]);
-          if (!cur.rows.length) return send(res, 404, { error: "not_found" });
-          const curDay = cur.rows[0].op_day instanceof Date ? cur.rows[0].op_day.toISOString().slice(0, 10) : String(cur.rows[0].op_day);
-          if (opDayOf(d) !== curDay) {
-            // moving a booking to another day: it takes the next number of that day
-            const nd = opDayOf(d); const client = await pool.connect();
-            try {
-              await client.query("BEGIN");
-              await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["day:" + nd]);
-              const neg = (await client.query("SELECT num < 0 AS neg FROM orders WHERE id=$1", [m[1]])).rows[0]?.neg;
-              const { rows: [{ n }] } = await client.query(neg ? "SELECT LEAST(COALESCE(MIN(num),0),0)-1 AS n FROM orders WHERE op_day=$1" : "SELECT GREATEST(COALESCE(MAX(num),0),0)+1 AS n FROM orders WHERE op_day=$1", [nd]);
-              await client.query("UPDATE orders SET op_day=$1, num=$2 WHERE id=$3", [nd, n, m[1]]);
-              await client.query("COMMIT");
-            } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
-          }
+          if (!(await moveDay(m[1], d))) return send(res, 404, { error: "not_found" });
           put("due", d);
         }
         if (!sets.length) return send(res, 400, { error: "empty" });

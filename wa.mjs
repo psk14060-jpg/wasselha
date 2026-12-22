@@ -3,6 +3,7 @@
 // - Other customer text is read by Claude; if it is an order, it becomes a "review and confirm" card.
 // - Several messages from the same customer within 20 minutes update one card instead of creating many.
 
+import { EDIT, pickTarget, planEdit, editNote, opStart, bareArea } from "./edits.mjs";
 import { recordAdMention } from "./admention.mjs";
 import { getMenu } from "./menu.mjs";
 import { customerLines } from "./gifts.mjs";
@@ -99,7 +100,7 @@ export function extractMessages(body) {
   return out;
 }
 
-async function askClaude(apiKey, transcript, nowMs, previous, menu, examples = "", images = []) {
+async function askClaude(apiKey, transcript, nowMs, previous, menu, examples = "", images = [], edit = null) {
   const MENU = menu.products.map(p => `${p.id} | ${p.name}${p.flavors.length ? " | حشوات: " + p.flavors.join("، ") : ""} | الأحجام: ` +
     p.variants.map(v => `«${v.tag}» ${v.price} ريال`).join("، ")).join("\n");
   const AREAS = menu.areas.map(a => a.name).join("، ");
@@ -111,7 +112,11 @@ async function askClaude(apiKey, transcript, nowMs, previous, menu, examples = "
 المنيو (المعرّف | الاسم | الأحجام):
 ${MENU}
 أحياء التوصيل: ${AREAS}
-${previous ? `ملاحظة: هذا العميل عنده طلب معتمد سابقًا (#${previous.num}) أصنافه: ${previous.items.replace(/\n/g, "، ")}. إذا كانت الرسائل الجديدة تعدّل ذلك الطلب أو تضيف عليه فاجعل is_change=true واكتب في items الطلب كاملًا بعد التعديل.` : ""}
+${edit ? `تنبيه مهم: هذي ليست رسالة اعتماد. المحل كتب «تم تعديل الطلب»، يعني غيّر طلبًا موجودًا في اللوحة، ومهمتك استخراج التعديل فقط من الرسائل.
+الطلب الحالي (#${edit.num}): ${edit.type === "del" ? "توصيل" + (edit.area ? " إلى " + edit.area : "") : "استلام"}، موعده ${edit.when}، أصنافه:
+${edit.items}
+اجعل is_change=true، وأي شي لم يتغير اتركه هكذا: time فارغ، type=unknown، area فارغ، items قائمة فارغة، note فارغ. day هو يوم التسليم بعد التعديل.
+إذا تغيرت الأصناف (زيادة أو حذف أو استبدال) فاكتب في items الطلب كاملًا بعد التعديل، مع كل الأصناف القديمة الباقية؛ والسطر القديم الذي لا يطابق المنيو انسخه حرفيًا في text. إعادة ذكر العميل لنفس الأصناف ليست تعديلًا. السؤال الذي لم يستقر عليه الطرفان ليس تعديلًا.` : previous ? `ملاحظة: هذا العميل عنده طلب معتمد سابقًا (#${previous.num}) أصنافه: ${previous.items.replace(/\n/g, "، ")}. إذا كانت الرسائل الجديدة تعدّل ذلك الطلب أو تضيف عليه فاجعل is_change=true واكتب في items الطلب كاملًا بعد التعديل.` : ""}
 سجّل الطلب بأداة save_order.
 قواعد:
 - العملاء يكتبون بالعامية وعلى عدة رسائل، ويسألون قبل أن يطلبوا. استخرج ما استقر عليه العميل في النهاية: إذا غيّر رأيه فخذ الأخير.
@@ -405,7 +410,7 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
     [m.from, now - APPROVAL_WINDOW, now - 3 * 3600e3, manual ? manual.id : 0, String(phone || "").replace(/^0/, "")])).rows[0]; // also a booking approved earlier (e.g. last night) that is still to come
   const since = prev && !pendingWeb ? Math.max(Number(prev.confirmed_at) - 5000, now - 24 * 3600e3) : now - APPROVAL_WINDOW; // WhatsApp timestamps are whole seconds
   const all = (await pool.query(
-    `SELECT id, dir, body, at, media_id, mime FROM wa_messages WHERE wa_from=$1 AND at >= $2 AND at <= $3 AND body<>'' ORDER BY at ASC, id ASC LIMIT 200`,
+    `SELECT id, dir, body, at, media_id, mime, result FROM wa_messages WHERE wa_from=$1 AND at >= $2 AND at <= $3 AND body<>'' ORDER BY at ASC, id ASC LIMIT 200`,
     [m.from, since, m.ts + 1000])).rows;
   // keep only the latest conversation: start after the previous approval, after a website order message,
   // or after a silence longer than SESSION_GAP
@@ -413,7 +418,7 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
   for (let i = 0; i < all.length; i++) {
     const r = all[i];
     if (r.id === m.id) continue;
-    if (r.dir === "out" && APPROVAL.test(r.body)) start = i + 1;
+    if (r.dir === "out" && (APPROVAL.test(r.body) || /^order_edited/.test(r.result || ""))) start = i + 1;
     else if (r.dir !== "out" && /MG-[A-Z0-9]{4,8}/i.test(r.body)) start = i + 1;
     if (i > 0 && Number(r.at) - Number(all[i - 1].at) > SESSION_GAP) start = Math.max(start, i);
   }
@@ -554,7 +559,72 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
   return `approved_order #${o.num}`;
 }
 
-// ctx: { pool, insertOrder, opDayOf, log }
+// «تم تعديل الطلب» from the shop (Hassan 2026-12-22): read what changed in the chat since the order was approved (or last edited)
+// and change that order on the board. Unclear cases change nothing: they show in the board's review bar.
+export async function readEdit(apiKey, rows, o, now, menu, images = []) {
+  const when = new Date(Number(o.due) + 3 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+  const transcript = rows.map(r => (r.dir === "out" ? "[المحل] " : "[العميل] ") + r.body).join("\n").slice(-7000);
+  let p = null, err;
+  for (let i = 0; i < 2 && !p; i++) {
+    try { p = await askClaude(apiKey, transcript, now, null, menu, "", images, { num: o.num, type: o.type, area: bareArea(o.area), when, items: o.items }); } catch (e) { err = e; }
+  }
+  if (!p) throw err;
+  const mine = rows.filter(r => r.dir !== "out"), words = mine.map(r => r.body);
+  placeUnknown(p, menu);
+  if (p.items.length) fixSamosa(p, words.join("\n") + (/سمبوسة جنوبية/.test(o.items) ? "\nجنوبية" : ""), menu);
+  // «بكرة» counts from the day it was written
+  let day = null;
+  for (const r of mine) { const d = dayHint([r.body], Number(r.at)); if (d != null) day = opStart(Number(r.at)) + d * 864e5; }
+  const type = typeHint(words);
+  const built = priceOrder({ ...p, type: type || (p.type === "unknown" ? o.type : p.type) }, menu);
+  return { p, built, said: { day, type }, transcript };
+}
+
+async function editFromConversation(m, phone, ctx, apiKey) {
+  const { pool, log } = ctx, now = Date.now();
+  const review = why => { reviews.set(m.from, { phone, name: m.name || "", text: "", edit: why, at: now }); return "edit_not_applied: " + why; };
+  const open = (await pool.query(
+    `SELECT id, num, items, source, status, type, area, due, note, total, delivery_fee, confirmed_at, created FROM orders
+      WHERE (wa_from=$1 OR (wa_from IS NULL AND $2 <> '' AND phone LIKE '%' || $2)) AND status IN ('new','prep','ready','out') AND due > $3 ORDER BY due`,
+    [m.from, String(phone || "").replace(/^0/, ""), now - 6 * 3600e3])).rows;
+  const { order: o, why } = pickTarget(open, m.text);
+  if (!o) return review(why);
+  const since = Math.max(Number(o.confirmed_at || o.created) - 5000, now - 48 * 3600e3);
+  const all = (await pool.query(
+    `SELECT id, dir, body, at, media_id, mime, result FROM wa_messages WHERE wa_from=$1 AND at >= $2 AND at <= $3 AND body<>'' ORDER BY at ASC, id ASC LIMIT 200`,
+    [m.from, since, m.ts + 1000])).rows;
+  let start = 0;
+  all.forEach((r, i) => { if (r.id !== m.id && r.dir === "out" && (APPROVAL.test(r.body) || /^order_edited/.test(r.result || ""))) start = i + 1; });
+  const rows = all.slice(start).filter(r => !/MG-[A-Z0-9]{4,8}/i.test(r.body));
+  const own = m.text.replace(EDIT, "").replace(/[^\p{L}\p{N}]/gu, "");
+  if (!rows.some(r => r.id !== m.id) && own.length < 2) return review("ما فيه رسالة توضح التعديل");
+  if (!apiKey) return review("قراءة المحادثة متوقفة، عدّلوه من البطاقة");
+  const mine = rows.filter(r => r.dir !== "out"), images = [];
+  if (!(await isPurchaseSender(pool, m.from))) for (const r of mine.filter(r => r.media_id && /image/.test(r.mime || "image")).slice(-4)) {
+    try { const d = await download(r.media_id); if (/^image\/(jpeg|png|webp|gif)$/.test(d.type) && d.bytes.length < 4.5e6) { images.push({ b64: d.bytes.toString("base64"), mime: d.type }); r.body = r.body.replace("[صورة]", `[صورة ${images.length}]`); } }
+    catch (e) { log("wa: photo not read " + String(e.message).slice(0, 80)); }
+  }
+  const menu = await getMenu();
+  let read; try { read = await readEdit(apiKey, rows, o, now, menu, images); }
+  catch (e) { log("wa: edit read failed " + String(e.message || e).slice(0, 160)); return review("تعذّرت قراءة المحادثة، عدّلوه من البطاقة"); }
+  const { p, built, said, transcript } = read;
+  const plan = planEdit(o, p, built, said, now, p.time === "asap" ? asapDue({ type: said.type || o.type, area: bareArea(o.area), itemsText: o.items }, now, menu, await busyReady(pool, now, menu)) : null);
+  const pin = mine.some(r => r.result !== "location_applied" && /\[موقع\]|maps|goo\.gl/.test(r.body)) && (plan.set.type || o.type) === "del";
+  const extra = [p.note, p.unclear ? "⚠ " + p.unclear : ""].filter(Boolean).join(" · ").slice(0, 120);
+  if (!plan.changed && !pin && !p.note) return review([`#${o.num}: ما لقيت تعديل واضح في المحادثة`, ...plan.warn, p.unclear].filter(Boolean).join("، ").slice(0, 160));
+  if (!plan.log.length) plan.log.push(pin ? "الموقع" : "ملاحظة");
+  if (plan.set.due) await ctx.moveDay(o.id, plan.set.due); // another day: it takes that day's next number, as an edit on the board does
+  const cols = { ...plan.set, note: editNote(o, plan, extra), updated: Date.now(), wa_from: m.from };
+  const keys = Object.keys(cols);
+  await pool.query(`UPDATE orders SET ${keys.map((k, i) => `${k}=$${i + 2}`).join(", ")} WHERE id=$1`, [o.id, ...keys.map(k => cols[k])]);
+  if (pin) await locationFromChat(pool, o.id, mine, log);
+  if (ctx.applyGift) await ctx.applyGift(pool, o.id, customerLines(transcript)).catch(() => null);
+  reviews.delete(m.from);
+  const num = (await pool.query("SELECT num FROM orders WHERE id=$1", [o.id])).rows[0].num;
+  return `order_edited #${num}: ${Object.keys(plan.set).join(",") || (pin ? "location" : "note")}`;
+}
+
+// ctx: { pool, insertOrder, opDayOf, moveDay, log }
 export async function handleWebhook(body, ctx) {
   const { pool, log } = ctx;
   const apiKey = process.env.ANTHROPIC_API_KEY || "";
@@ -579,6 +649,7 @@ export async function handleWebhook(body, ctx) {
         // the owner's reply from the WhatsApp Business app: the approval phrase turns the chat into a kitchen order
         log(`wa: owner reply len=${m.text.length} approval=${APPROVAL.test(m.text)}`);
         if (APPROVAL.test(m.text)) { result = await approveFromConversation(m, phone, ctx, apiKey); log("wa: " + result); }
+        else if (EDIT.test(m.text)) { result = await editFromConversation(m, phone, ctx, apiKey); log("wa: " + result); }
         continue;
       }
       // purchase invoices sent to the board number («مشتريات …», Hassan 2026-11-09): kept as they are, never an order

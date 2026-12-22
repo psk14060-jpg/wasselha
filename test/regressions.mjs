@@ -816,3 +816,44 @@ import { foodRatio, takeRates, estimate } from "../profit.mjs";
   assert.equal(withRate.lines.find(l => l.key === "take").amount, 34.5);
   console.log("✓ finance estimate: line costs, platform take, missing stops profit");
 }
+
+// Hassan 2026-12-22 «اذا كتبت تم تعديل الطلب فالواتس عدله في اللوحة» (#1 of 2026-12-21 stayed at 14:30, the customer had asked 17:00)
+import { EDIT, pickTarget, mergeItems, planEdit, editNote, opStart } from "../edits.mjs";
+{
+  for (const t of ["تم تعديل الطلب", "تم تعديل طلبك", "تم التعديل على الطلب", "ابشر تم تعديل الطلب رقم ٧"]) assert.ok(EDIT.test(t), t);
+  for (const t of ["تم اعتماد طلبك", "ممكن تعديل الطلب", "تم توصيل الطلب", "تغير الوقت صحيح"]) assert.ok(!EDIT.test(t), t);
+  assert.equal(pickTarget([{ num: 1 }], "تم تعديل الطلب 5 العصر").order.num, 1);
+  assert.equal(pickTarget([{ num: 1 }, { num: 7 }], "تم تعديل الطلب رقم ٧").order.num, 7);
+  assert.ok(pickTarget([{ num: 1 }, { num: 7 }], "تم تعديل الطلب").why);
+  assert.ok(pickTarget([{ num: 1 }], "تم تعديل الطلب #9").why);
+  const ms = t => Date.parse(t + ":00+03:00"), now = ms("2026-12-21T10:45");
+  const o = { num: 1, status: "new", type: "del", area: "العزيزية (توصيل مجاني)", delivery_fee: 0, total: 58, due: ms("2026-12-21T14:30"), note: "كاش",
+    items: "1 × كباجي جبن سائل برشة سكر 20 قطعة — 38 ريال\n1 × كباجي جبن سائل برشة سكر 10 قطع — 20 ريال" };
+  const none = { items: "(راجع المحادثة)", total: null, fee: 0, areaLabel: "" };
+  // time only: nothing else moves
+  let r = planEdit(o, { type: "unknown", time: "17:00", day: 0, items: [] }, none, { day: null, type: null }, now);
+  assert.deepEqual(r.set, { due: ms("2026-12-21T17:00") }); assert.deepEqual(r.warn, []);
+  assert.ok(editNote(o, r).startsWith("✏️ من الواتساب: الوقت 5:00 م (كان 2:30 م)")); assert.ok(editNote(o, r).endsWith("كاش"));
+  assert.ok(editNote({ ...o, status: "prep" }, r).startsWith("⚠ تعدّل بعد بدء التحضير"));
+  assert.equal(editNote({ ...o, note: editNote({ ...o, status: "prep" }, r) }, r), editNote(o, r)); // edits do not pile up and push «كاش» out
+  // the same items said again (other order of lines) are not a change
+  assert.equal(mergeItems(o.items, o.items.split("\n").reverse().join("\n")), null);
+  // one line added: the old lines keep their exact price, the total moves by the difference (a discount in it stays)
+  const two = o.items + "\n1 × كب بيتزا 28 قطعة — 47 ريال";
+  r = planEdit({ ...o, total: 50 }, { type: "unknown", time: "", items: [{}] }, { ...none, items: two }, { day: null, type: null }, now);
+  assert.equal(r.set.items, two); assert.equal(r.set.total, 97); assert.equal(r.set.due, undefined);
+  assert.equal(mergeItems("1 × صينية خاصة — 120 ريال", "؟ 1 × صينية خاصة\n1 × ماء — 1 ريال"), "1 × صينية خاصة — 120 ريال\n1 × ماء — 1 ريال");
+  // the day moves only on the customer's word; the reader alone gives a warning
+  const tm = opStart(now) + 864e5;
+  r = planEdit(o, { type: "unknown", time: "20:00", day: 1, items: [] }, none, { day: tm, type: null }, now); assert.equal(r.set.due, ms("2026-12-22T20:00"));
+  r = planEdit(o, { type: "unknown", time: "20:00", day: 1, items: [] }, none, { day: null, type: null }, now); assert.equal(r.set.due, ms("2026-12-21T20:00")); assert.equal(r.warn.length, 1);
+  r = planEdit(o, { type: "unknown", time: "00:15", day: 0, items: [] }, none, { day: null, type: null }, now); assert.equal(r.set.due, ms("2026-12-22T00:15"));
+  // delivery with a fee → pickup: the fee leaves the total; new area: its fee
+  r = planEdit({ ...o, delivery_fee: 10, total: 68, area: "المبرز" }, { type: "pick", time: "", items: [] }, none, { day: null, type: "pick" }, now);
+  assert.equal(r.set.type, "pick"); assert.equal(r.set.total, 58); assert.equal(r.set.delivery_fee, null);
+  r = planEdit(o, { type: "del", area: "الخالدية", time: "", items: [] }, { ...none, fee: 5, areaLabel: "الخالدية (توصيل 5 ر)" }, { day: null, type: null }, now);
+  assert.equal(r.set.total, 63); assert.equal(r.set.delivery_fee, 5);
+  assert.equal(planEdit(o, { type: "del", area: "العزيزيه", time: "", items: [] }, { ...none, areaLabel: "العزيزية (توصيل مجاني)" }, { day: null, type: null }, now).changed, false);
+  assert.ok(planEdit(o, { type: "unknown", time: "09:00", items: [] }, none, { day: null, type: null }, now).warn[0].includes("فات"));
+  console.log("✓ «تم تعديل الطلب»: only what the chat changed moves");
+}
