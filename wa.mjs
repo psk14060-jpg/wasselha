@@ -7,7 +7,7 @@ import { EDIT, pickTarget, planEdit, editNote, opStart, bareArea } from "./edits
 import { recordAdMention } from "./admention.mjs";
 import { getMenu } from "./menu.mjs";
 import { customerLines } from "./gifts.mjs";
-import { findPoint, applyLocation } from "./location.mjs";
+import { findPoint, applyLocation, findPlace, applyPlace } from "./location.mjs";
 import { keyOf, notePing } from "./blacklist.mjs";
 import { isCourier, courierDelivered } from "./courier.mjs";
 import { onPurchaseMessage, download, isPurchaseSender } from "./purchases.mjs";
@@ -345,6 +345,8 @@ async function locationFromChat(pool, orderId, customerRows, log, opts = {}) {
   for (const r of customerRows.slice().reverse()) {
     const pt = await findPoint(r.body).catch(() => null);
     if (pt) { await applyLocation(pool, orderId, pt, log).catch(e => log("wa: location " + e.message)); return; }
+    const place = await findPlace(r.body).catch(() => null); // a named place without coordinates
+    if (place) { await applyPlace(pool, orderId, place, log).catch(e => log("wa: place " + e.message)); return; }
   }
   if (!opts.wantDelivery || !opts.waFrom) return;
   const known = await lastKnownPoint(pool, opts.waFrom, orderId).catch(() => null);
@@ -694,11 +696,12 @@ export async function handleWebhook(body, ctx) {
       }
       // a location sent after the shop approved the order: put it on that order
       const pt = !ref && /\[موقع\]|maps|goo\.gl|\d{2}\.\d{3,}\s*,\s*\d{2}\.\d{3,}/.test(m.text) ? await findPoint(m.text).catch(() => null) : null;
-      if (pt) {
+      const place = !ref && !pt ? await findPlace(m.text).catch(() => null) : null;
+      if (pt || place) {
         const o = (await pool.query(
           `SELECT id FROM orders WHERE wa_from=$1 AND status IN ('new','prep','ready') AND (confirmed_at > $2 OR due > $3) ORDER BY confirmed_at DESC LIMIT 1`,
           [m.from, Date.now() - 6 * 3600e3, Date.now()])).rows[0]; // a booking approved last night counts too (#3 of 2026-12-22)
-        if (o) { await applyLocation(pool, o.id, pt, log); result = "location_applied"; }
+        if (o) { await (pt ? applyLocation(pool, o.id, pt, log) : applyPlace(pool, o.id, place, log)); result = "location_applied"; }
       }
       // anything else from the customer is only stored until the owner approves
     } catch (e) {

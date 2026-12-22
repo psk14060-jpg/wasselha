@@ -266,17 +266,16 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-22 (removed in the next commit): where #3's map link leads (findPoint found no point in it)
+  // ONE-OFF 2026-12-22 (removed in the next commit): #3's place on the map (its link has no coordinates; the point is the mosque's on Google Maps)
   setTimeout(async () => { try {
-    const b = (await pool.query("SELECT w.body FROM wa_messages w JOIN orders o ON o.wa_from=w.wa_from AND o.id=2254 WHERE w.dir='in' AND w.body ~ 'maps.app.goo.gl' ORDER BY w.at DESC LIMIT 1")).rows[0]?.body || "";
-    let url = b.match(/https?:\/\/\S+/)?.[0];
-    for (let i = 0; i < 5 && url; i++) {
-      const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000), headers: { "user-agent": "minigeesh-orders" } });
-      const loc = r.headers.get("location"); console.log(`probe-link ${i} ${r.status} → ${decodeURIComponent(loc || "-").slice(0, 700)}`);
-      if (!loc) { const t = await r.text(); console.log("probe-link body len=" + t.length + " " + JSON.stringify([...new Set(t.match(/(?:!3d|!2d|@|center=|\[null,null,|%2C|,)-?\d{2}\.\d{4,}[^"\\]{0,30}/g) || [])].slice(0, 25)) + " title=" + (t.match(/<title>[^<]*/) || [""])[0] + " og=" + (t.match(/og:(?:title|description|image)"[^>]*|content="[^"]{0,200}" property="og:[^>]*/g) || []).slice(0, 4).join(" ; ").slice(0, 700)); break; }
-      url = new URL(loc, url).href;
+    const r = await pool.query("UPDATE orders SET area='الجامعيين' WHERE id=2254 AND status IN ('new','prep') AND COALESCE(area,'')=''");
+    if (r.rowCount) {
+      await applyLocation(pool, 2254, { lat: 25.3128591, lng: 49.5839725 });
+      await pool.query("UPDATE orders SET note=regexp_replace(note, 'الإجمالي [0-9.]+ \\(كان', 'الإجمالي ' || trim_scale(total) || ' (كان') WHERE id=2254");
     }
-  } catch (e) { console.log("probe-link: " + e.message); } }, 4000);
+    const o = (await pool.query("SELECT num,type,status,area,items,total,delivery_fee,note,due,travel_min,dest FROM orders WHERE id=2254")).rows[0];
+    console.log("place-o3 " + JSON.stringify({ ...o, due: new Date(+o.due + 3 * 3600e3).toISOString().slice(5, 16) }));
+  } catch (e) { console.log("place-o3: " + e.message); } }, 4000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;

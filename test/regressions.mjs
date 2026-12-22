@@ -858,3 +858,12 @@ import { EDIT, pickTarget, mergeItems, planEdit, editNote, opStart } from "../ed
   assert.ok(planEdit(o, { type: "unknown", time: "09:00", items: [] }, none, { day: null, type: null }, now).warn[0].includes("فات"));
   console.log("✓ «تم تعديل الطلب»: only what the chat changed moves");
 }
+
+// #3 of 2026-12-22: a place link carries a name and an address, no coordinates
+import { placeOf } from "../location.mjs";
+{
+  const u = "https://maps.google.com?q=" + encodeURIComponent("جامع الشيخ، 7051 الصلاح، حي الجامعيين، الهفوف\u200e 36442 3760،").replace(/%20/g, "+") + "&ftid=0x1:0x2";
+  assert.deepEqual(placeOf(u), { name: "جامع الشيخ", hood: "الجامعيين" });
+  assert.equal(placeOf("https://maps.google.com?q=25.31,49.58"), null); assert.equal(placeOf(""), null);
+  console.log("✓ a named place link gives its neighbourhood");
+}

@@ -117,3 +117,39 @@ export async function applyLocation(pool, orderId, point, log = console.log, sou
   log(`wa: location on #${o.num}: ${d.km} km, ${d.minutes} min, fee ${fee}${hood ? " hood=" + hood : ""}${d.approx ? " (approx)" : ""}`);
   return d;
 }
+
+// A shared place («جامع …، حي الجامعيين، الهفوف») comes as a short link to its name and address, with no coordinates in it
+// (#3 of 2026-12-22 lost its location that way; the place id in the link is off by ~2 km). Its neighbourhood gives the fee, and the
+// customer's own link goes to the driver.
+export function placeOf(target) {
+  let q = ""; try { const u = new URL(target); q = u.searchParams.get("q") || (u.pathname.match(/\/maps\/place\/([^/@]+)/) || [])[1] || ""; q = decodeURIComponent(q.replace(/\+/g, " ")); } catch { return null; }
+  if (!/\p{L}/u.test(q)) return null;
+  const hood = (q.match(/(?:^|[\s،,])حي\s+([^،,\d]+)/) || [])[1] || "";
+  return { name: q.split(/[،,]/)[0].trim().slice(0, 60), hood: hood.replace(/[\u200e\u200f]/g, "").trim().slice(0, 40) };
+}
+export async function findPlace(text) {
+  const short = String(text || "").match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[A-Za-z0-9_\-]+/);
+  if (!short) return null;
+  try {
+    const r = await fetch(short[0], { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { "user-agent": "minigeesh-orders" } });
+    const p = placeOf(r.headers.get("location") || ""); return p && { ...p, url: short[0] };
+  } catch { return null; }
+}
+export async function applyPlace(pool, orderId, place, log = console.log) {
+  const { rows: [o] } = await pool.query("SELECT id, num, total, delivery_fee, note, area FROM orders WHERE id=$1", [orderId]);
+  if (!o) return null;
+  const set = { type: "del", updated: Date.now() }; let known = !!String(o.area || "").trim(), note = String(o.note || "").replace(/\s*·?\s*📍 الموقع: \S+/g, "");
+  if (!known && place.hood) {
+    const listed = ((await getMenu()).areas || []).find(a => normArea(a.name) === normArea(place.hood));
+    const fee = isFreeArea(place.hood) ? 0 : listed ? Number(listed.fee) : null;
+    set.area = `${listed ? listed.name : place.hood}${fee === 0 ? " (توصيل مجاني)" : fee != null ? ` (توصيل ${fee} ر)` : ""}`;
+    set.delivery_fee = fee; if (o.total != null) set.total = Number(o.total) - (Number(o.delivery_fee) || 0) + (fee || 0);
+    note = note.replace(/\s*·?\s*⚠ ناقص: الحي(?=\s*·|$)/, fee == null ? " · ⚠ ناقص: رسوم الحي" : "").replace(/^\s*·\s*/, "");
+  }
+  const link = `📍 الموقع: ${place.url} (${place.name})`;
+  set.note = (note.slice(0, 297 - link.length) + " · " + link).replace(/^ · /, "");
+  const k = Object.keys(set);
+  await pool.query(`UPDATE orders SET ${k.map((c, i) => `${c}=$${i + 2}`).join(", ")} WHERE id=$1`, [orderId, ...k.map(c => set[c])]);
+  log(`wa: place on #${o.num}: hood=${place.hood || "-"} fee=${set.delivery_fee ?? "-"}`);
+  return set;
+}
