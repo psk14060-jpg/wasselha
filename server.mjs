@@ -266,6 +266,18 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
+  // ONE-OFF 2026-12-22 (removed in the next commit): order #3 of today and its chat, read only (Hassan 12:22)
+  setTimeout(async () => { try {
+    const t = ms => ms ? new Date(+ms + 3 * 3600e3).toISOString().slice(5, 16) : null;
+    const os = (await pool.query("SELECT id,op_day::text AS d,num,ref,source,type,status,entered_by,wa_from,right(phone,4) AS ph,area,items,total,delivery_fee,note,pay,due,created,updated,confirmed_at,travel_min FROM orders WHERE op_day='2026-12-22' ORDER BY num")).rows;
+    for (const o of os) { const { wa_from, ...x } = o; console.log("probe-o3 " + JSON.stringify({ ...x, wa: String(wa_from || "").slice(-4), due: t(o.due), created: t(o.created), updated: t(o.updated), confirmed_at: t(o.confirmed_at) })); }
+    for (const o of os.filter(o => o.num === 3)) {
+      const ev = (await pool.query("SELECT kind,from_status,to_status,due,items,at FROM order_events WHERE order_id=$1 ORDER BY id", [o.id])).rows;
+      console.log("probe-o3-ev " + JSON.stringify(ev.map(e => ({ ...e, due: t(e.due), at: t(e.at) }))));
+      const m = (await pool.query("SELECT dir,kind,body,result,at FROM wa_messages WHERE wa_from=$1 OR ($2<>'' AND right(wa_from,4)=$2) ORDER BY at DESC LIMIT 40", [o.wa_from, o.ph || ""])).rows.reverse();
+      for (const x of m) console.log("probe-o3-wa " + t(x.at) + " " + x.dir + " " + x.kind + " | " + String(x.body || "").slice(0, 500).replace(/\n/g, " / ") + " | " + x.result);
+    }
+  } catch (e) { console.log("probe-o3: " + e.message); } }, 4000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
