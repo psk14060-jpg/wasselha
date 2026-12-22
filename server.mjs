@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { editFromConversation, migrateWa, handleWebhook, recentReviews, readTranscript, lastKnownPoint, busyReady } from "./wa.mjs";
+import { migrateWa, handleWebhook, recentReviews, readTranscript, lastKnownPoint, busyReady } from "./wa.mjs";
 import { priceKiosk } from "./kiosk.mjs";
 import { nextReady, openOf } from "./capacity.mjs";
 import { migrateReader, recordCorrection, evalReader, readerVersion } from "./reader.mjs";
@@ -266,18 +266,17 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-22 (removed in the next commit): #3 — the shop wrote «تم تعديل الطلب واعتمادة» at 12:11, minutes before the
-  // feature went live; the same message is applied now (Hassan 12:22). Runs once: the message's result changes.
+  // ONE-OFF 2026-12-22 (removed in the next commit): where #3's map link leads (findPoint found no point in it)
   setTimeout(async () => { try {
-    const x = (await pool.query("SELECT w.id, w.wa_from, w.body, w.at FROM wa_messages w JOIN orders o ON o.wa_from=w.wa_from AND o.id=2254 WHERE w.dir='out' AND w.body ~ 'تم تعديل الطلب' AND w.result='stored' AND w.at > o.confirmed_at ORDER BY w.at DESC LIMIT 1")).rows[0];
-    if (x) {
-      const phone = (await pool.query("SELECT phone FROM orders WHERE id=2254")).rows[0].phone;
-      const r = await editFromConversation({ id: x.id, from: x.wa_from, name: "", text: x.body, ts: Number(x.at) }, phone, { pool, applyGift, moveDay, log: m => console.log(m) }, process.env.ANTHROPIC_API_KEY);
-      await pool.query("UPDATE wa_messages SET result=$1 WHERE id=$2", [r, x.id]); console.log("replay-o3 " + r);
+    const b = (await pool.query("SELECT w.body FROM wa_messages w JOIN orders o ON o.wa_from=w.wa_from AND o.id=2254 WHERE w.dir='in' AND w.body ~ 'maps.app.goo.gl' ORDER BY w.at DESC LIMIT 1")).rows[0]?.body || "";
+    let url = b.match(/https?:\/\/\S+/)?.[0];
+    for (let i = 0; i < 5 && url; i++) {
+      const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000), headers: { "user-agent": "minigeesh-orders" } });
+      const loc = r.headers.get("location"); console.log(`probe-link ${i} ${r.status} → ${decodeURIComponent(loc || "-").slice(0, 700)}`);
+      if (!loc) { const t = await r.text(); console.log("probe-link body len=" + t.length + " " + JSON.stringify([...new Set(t.match(/(?:!3d|!2d|@|center=|\[null,null,|%2C|,)-?\d{2}\.\d{4,}[^"\\]{0,30}/g) || [])].slice(0, 25)) + " title=" + (t.match(/<title>[^<]*/) || [""])[0] + " og=" + (t.match(/og:(?:title|description|image)"[^>]*|content="[^"]{0,200}" property="og:[^>]*/g) || []).slice(0, 4).join(" ; ").slice(0, 700)); break; }
+      url = new URL(loc, url).href;
     }
-    const o = (await pool.query("SELECT num,type,status,area,items,total,delivery_fee,note,due,travel_min FROM orders WHERE id=2254")).rows[0];
-    console.log("replay-o3 now " + JSON.stringify({ ...o, due: new Date(+o.due + 3 * 3600e3).toISOString().slice(5, 16) }));
-  } catch (e) { console.log("replay-o3: " + e.message); } }, 5000);
+  } catch (e) { console.log("probe-link: " + e.message); } }, 4000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
