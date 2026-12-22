@@ -172,6 +172,7 @@ t("2026-11-06: صفحة اللوحة المبنية تشتغل (ملفات مش�
     assert.equal(typeHint(["فيه توصيل اليوم للسلمانيه الجنوبيه ؟", "قبل 5", "تمام حطه استلام", "ممتاز"]), "pick");
     assert.equal(typeHint(["ابي استلام", "لا خلاص ابي توصيل"]), "del");
     assert.equal(typeHint(["بجي اخذه الساعة 6"]), "pick");
+    for (const t of ["اريده توصيل", "انا ابغاه توصيل وفي تعبئة الرابط مكتوب موعد الاستلام"]) assert.equal(typeHint([t]), "del"); // #3 of 2026-12-22
     assert.equal(typeHint(["فيه توصيل للمطرفي؟"]), null);      // a question is not a choice
     assert.equal(typeHint(["20 قطعة فطاير"]), null);
   }); }

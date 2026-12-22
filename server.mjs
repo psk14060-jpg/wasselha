@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { migrateWa, handleWebhook, recentReviews, readTranscript, lastKnownPoint, busyReady } from "./wa.mjs";
+import { editFromConversation, migrateWa, handleWebhook, recentReviews, readTranscript, lastKnownPoint, busyReady } from "./wa.mjs";
 import { priceKiosk } from "./kiosk.mjs";
 import { nextReady, openOf } from "./capacity.mjs";
 import { migrateReader, recordCorrection, evalReader, readerVersion } from "./reader.mjs";
@@ -266,18 +266,18 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-22 (removed in the next commit): order #3 of today and its chat, read only (Hassan 12:22)
+  // ONE-OFF 2026-12-22 (removed in the next commit): #3 — the shop wrote «تم تعديل الطلب واعتمادة» at 12:11, minutes before the
+  // feature went live; the same message is applied now (Hassan 12:22). Runs once: the message's result changes.
   setTimeout(async () => { try {
-    const t = ms => ms ? new Date(+ms + 3 * 3600e3).toISOString().slice(5, 16) : null;
-    const os = (await pool.query("SELECT id,op_day::text AS d,num,ref,source,type,status,entered_by,wa_from,right(phone,4) AS ph,area,items,total,delivery_fee,note,pay,due,created,updated,confirmed_at,travel_min FROM orders WHERE op_day='2026-12-22' ORDER BY num")).rows;
-    for (const o of os) { const { wa_from, ...x } = o; console.log("probe-o3 " + JSON.stringify({ ...x, wa: String(wa_from || "").slice(-4), due: t(o.due), created: t(o.created), updated: t(o.updated), confirmed_at: t(o.confirmed_at) })); }
-    for (const o of os.filter(o => o.num === 3)) {
-      const ev = (await pool.query("SELECT kind,from_status,to_status,due,items,at FROM order_events WHERE order_id=$1 ORDER BY id", [o.id])).rows;
-      console.log("probe-o3-ev " + JSON.stringify(ev.map(e => ({ ...e, due: t(e.due), at: t(e.at) }))));
-      const m = (await pool.query("SELECT dir,kind,body,result,at FROM wa_messages WHERE wa_from=$1 OR ($2<>'' AND right(wa_from,4)=$2) ORDER BY at DESC LIMIT 40", [o.wa_from, o.ph || ""])).rows.reverse();
-      for (const x of m) console.log("probe-o3-wa " + t(x.at) + " " + x.dir + " " + x.kind + " | " + String(x.body || "").slice(0, 500).replace(/\n/g, " / ") + " | " + x.result);
+    const x = (await pool.query("SELECT w.id, w.wa_from, w.body, w.at FROM wa_messages w JOIN orders o ON o.wa_from=w.wa_from AND o.id=2254 WHERE w.dir='out' AND w.body ~ 'تم تعديل الطلب' AND w.result='stored' AND w.at > o.confirmed_at ORDER BY w.at DESC LIMIT 1")).rows[0];
+    if (x) {
+      const phone = (await pool.query("SELECT phone FROM orders WHERE id=2254")).rows[0].phone;
+      const r = await editFromConversation({ id: x.id, from: x.wa_from, name: "", text: x.body, ts: Number(x.at) }, phone, { pool, applyGift, moveDay, log: m => console.log(m) }, process.env.ANTHROPIC_API_KEY);
+      await pool.query("UPDATE wa_messages SET result=$1 WHERE id=$2", [r, x.id]); console.log("replay-o3 " + r);
     }
-  } catch (e) { console.log("probe-o3: " + e.message); } }, 4000);
+    const o = (await pool.query("SELECT num,type,status,area,items,total,delivery_fee,note,due,travel_min FROM orders WHERE id=2254")).rows[0];
+    console.log("replay-o3 now " + JSON.stringify({ ...o, due: new Date(+o.due + 3 * 3600e3).toISOString().slice(5, 16) }));
+  } catch (e) { console.log("replay-o3: " + e.message); } }, 5000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;

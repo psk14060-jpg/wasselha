@@ -264,7 +264,7 @@ const WEEKDAYS = [/الأحد|الاحد/, /الإثنين|الاثنين|الا
 // the reader kept delivery to a neighbourhood). The latest customer line that says one of them decides.
 export function typeHint(lines) {
   const PICK = /(?:حط(?:ه|ها|و)?|خل(?:ه|يه|ها)|ابي|ابغى|ابغي|نبي|بكون|بيكون|يكون|خلاص|تمام)\s*(?:\S+\s+)?استلام|استلام\s*(?:من\s*المحل|ممتاز|احسن|افضل)|\bبستلم|بجي\s*(?:اخذه|آخذه|اخذها|استلم)|بمر\s*(?:عليكم|اخذه)|^\s*استلام\s*$/;
-  const DEL = /(?:ابي|ابغى|ابغي|نبي|حط(?:ه|ها)?|خل(?:ه|يه))\s*(?:\S+\s+)?توصيل|^\s*توصيل\s*$|وصلوه|وصّلوه|ارسلوه\s*(?:لي|على)/;
+  const DEL = /(?:ابي(?:ه|ها)?|[اأ]بغ(?:ى|ي|اه|اها|يه)|نبي(?:ه)?|[اأ]ريد(?:ه|ها)?|حط(?:ه|ها)?|خل(?:ه|يه))\s*(?:\S+\s+)?توصيل|^\s*توصيل\s*$|وصلوه|وصّلوه|ارسلوه\s*(?:لي|على)/;
   let found = null;
   for (const raw of lines) { const t = String(raw || ""); if (PICK.test(t)) found = "pick"; else if (DEL.test(t)) found = "del"; }
   return found;
@@ -393,6 +393,16 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
     const nn = (await pool.query(`UPDATE orders SET status='new', confirmed_at=$2, updated=$2 WHERE id=$1 RETURNING num`, [pendingWeb.id, now])).rows[0];
     if (nn) pendingWeb.num = nn.num; // a waiting website order takes its real number at approval (trigger mg_live_num)
     log(`wa: website order #${pendingWeb.num} approved`);
+    // 2026-12-22 #3: sent as pickup with the note «اريده توصيل» (and said so in the chat); the card stayed pickup
+    const f = (await pool.query("SELECT type, note FROM orders WHERE id=$1", [pendingWeb.id])).rows[0];
+    if (f && f.type === "pick") {
+      const said = (await pool.query("SELECT body, at FROM wa_messages WHERE wa_from=$1 AND dir='in' AND at > $2 AND at <= $3 ORDER BY at", [m.from, now - APPROVAL_WINDOW, m.ts + 1000])).rows.filter(r => !/MG-[A-Z0-9]{4,8}/i.test(r.body));
+      if (typeHint([f.note, ...said.map(r => r.body)]) === "del") {
+        await pool.query("UPDATE orders SET type='del', delivery_fee=NULL, note=LEFT(TRIM(BOTH ' ·' FROM '⚠ ناقص: الحي · العميل يبي توصيل (الموقع أرسله استلام) · ' || COALESCE(note,'')), 300), updated=$2 WHERE id=$1", [pendingWeb.id, now]);
+        log(`wa: website order #${pendingWeb.num} pickup → delivery (customer's words)`);
+        await locationFromChat(pool, pendingWeb.id, said, log);
+      }
+    }
     // the customer chose «أقرب وقت» on the website: the kitchen's first free 10-minute gap from now (it may have been sent hours ago)
     const w = (await pool.query("SELECT type, area, raw, items FROM orders WHERE id=$1", [pendingWeb.id])).rows[0];
     if (w && w.raw && w.raw.asap) {
@@ -596,7 +606,7 @@ async function editFromConversation(m, phone, ctx, apiKey) {
   let start = 0;
   all.forEach((r, i) => { if (r.id !== m.id && r.dir === "out" && (APPROVAL.test(r.body) || /^order_edited/.test(r.result || ""))) start = i + 1; });
   const rows = all.slice(start).filter(r => !/MG-[A-Z0-9]{4,8}/i.test(r.body));
-  const own = m.text.replace(EDIT, "").replace(/[^\p{L}\p{N}]/gu, "");
+  const own = m.text.replace(EDIT, "").replace(/و?[اأ]عتماد\S*/g, "").replace(/[^\p{L}\p{N}]/gu, "");
   if (!rows.some(r => r.id !== m.id) && own.length < 2) return review("ما فيه رسالة توضح التعديل");
   if (!apiKey) return review("قراءة المحادثة متوقفة، عدّلوه من البطاقة");
   const mine = rows.filter(r => r.dir !== "out"), images = [];
@@ -617,7 +627,11 @@ async function editFromConversation(m, phone, ctx, apiKey) {
   const cols = { ...plan.set, note: editNote(o, plan, extra), updated: Date.now(), wa_from: m.from };
   const keys = Object.keys(cols);
   await pool.query(`UPDATE orders SET ${keys.map((k, i) => `${k}=$${i + 2}`).join(", ")} WHERE id=$1`, [o.id, ...keys.map(k => cols[k])]);
-  if (pin) await locationFromChat(pool, o.id, mine, log);
+  if (pin) {
+    await locationFromChat(pool, o.id, mine, log);
+    // the pin sets the fee: the note says the final total
+    await pool.query("UPDATE orders SET note=regexp_replace(note, 'الإجمالي [0-9.]+ \\(كان', 'الإجمالي ' || trim_scale(total) || ' (كان') WHERE id=$1 AND total IS NOT NULL", [o.id]);
+  }
   if (ctx.applyGift) await ctx.applyGift(pool, o.id, customerLines(transcript)).catch(() => null);
   reviews.delete(m.from);
   const num = (await pool.query("SELECT num FROM orders WHERE id=$1", [o.id])).rows[0].num;
@@ -682,8 +696,8 @@ export async function handleWebhook(body, ctx) {
       const pt = !ref && /\[موقع\]|maps|goo\.gl|\d{2}\.\d{3,}\s*,\s*\d{2}\.\d{3,}/.test(m.text) ? await findPoint(m.text).catch(() => null) : null;
       if (pt) {
         const o = (await pool.query(
-          `SELECT id FROM orders WHERE wa_from=$1 AND status IN ('new','prep','ready') AND confirmed_at > $2 ORDER BY confirmed_at DESC LIMIT 1`,
-          [m.from, Date.now() - 6 * 3600e3])).rows[0];
+          `SELECT id FROM orders WHERE wa_from=$1 AND status IN ('new','prep','ready') AND (confirmed_at > $2 OR due > $3) ORDER BY confirmed_at DESC LIMIT 1`,
+          [m.from, Date.now() - 6 * 3600e3, Date.now()])).rows[0]; // a booking approved last night counts too (#3 of 2026-12-22)
         if (o) { await applyLocation(pool, o.id, pt, log); result = "location_applied"; }
       }
       // anything else from the customer is only stored until the owner approves
@@ -696,7 +710,7 @@ export async function handleWebhook(body, ctx) {
   }
   return msgs.length;
 }
-export { askClaude, fixSamosa, shopQuote, priceOrder, approveFromConversation, localPhone };
+export { editFromConversation, askClaude, fixSamosa, shopQuote, priceOrder, approveFromConversation, localPhone };
 
 // Read a stored transcript the way an approval does (used to score the reader against past corrections).
 export async function readTranscript(pool, transcript, orderId) {
