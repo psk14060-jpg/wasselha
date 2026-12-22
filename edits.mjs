@@ -62,7 +62,7 @@ export function planEdit(o, p, built, said, now, asap) {
     set.area = built.areaLabel || String(p.area).slice(0, 80); set.delivery_fee = built.fee; fee = Number(built.fee) || 0;
     if (bareArea(o.area)) log.push(`الحي ${bareArea(set.area)} (كان ${bareArea(o.area)})`); else log.push("الحي " + bareArea(set.area));
     if (built.fee == null) warn.push("رسوم الحي غير معروفة");
-  } else if (type === "del" && set.type && !bareArea(o.area)) warn.push("ناقص: الحي");
+  } else if (type === "del" && set.type && !bareArea(o.area)) { set.delivery_fee = null; warn.push("ناقص: الحي"); } // unknown fee, not free
   // the total moves by the difference, so a discount already in it stays
   const diff = (items ? linesSum(items) - linesSum(o.items) : 0) + fee - oldFee;
   if (diff && o.total != null) { set.total = Math.round((Number(o.total) + diff) * 100) / 100; log.push(`الإجمالي ${set.total} (كان ${Number(o.total)})`); }

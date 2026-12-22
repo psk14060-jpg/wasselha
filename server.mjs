@@ -266,16 +266,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-22 (removed in the next commit): #3's place on the map (its link has no coordinates; the point is the mosque's on Google Maps)
-  setTimeout(async () => { try {
-    const r = await pool.query("UPDATE orders SET area='الجامعيين' WHERE id=2254 AND status IN ('new','prep') AND COALESCE(area,'')=''");
-    if (r.rowCount) {
-      await applyLocation(pool, 2254, { lat: 25.3128591, lng: 49.5839725 });
-      await pool.query("UPDATE orders SET note=regexp_replace(note, 'الإجمالي [0-9.]+ \\(كان', 'الإجمالي ' || trim_scale(total) || ' (كان') WHERE id=2254");
-    }
-    const o = (await pool.query("SELECT num,type,status,area,items,total,delivery_fee,note,due,travel_min,dest FROM orders WHERE id=2254")).rows[0];
-    console.log("place-o3 " + JSON.stringify({ ...o, due: new Date(+o.due + 3 * 3600e3).toISOString().slice(5, 16) }));
-  } catch (e) { console.log("place-o3: " + e.message); } }, 4000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;

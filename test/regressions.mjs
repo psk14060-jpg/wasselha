@@ -851,6 +851,7 @@ import { EDIT, pickTarget, mergeItems, planEdit, editNote, opStart } from "../ed
   r = planEdit(o, { type: "unknown", time: "00:15", day: 0, items: [] }, none, { day: null, type: null }, now); assert.equal(r.set.due, ms("2026-12-22T00:15"));
   // delivery with a fee → pickup: the fee leaves the total; new area: its fee
   r = planEdit({ ...o, delivery_fee: 10, total: 68, area: "المبرز" }, { type: "pick", time: "", items: [] }, none, { day: null, type: "pick" }, now);
+  { const d = planEdit({ ...o, type: "pick", area: "" }, { type: "del", time: "", items: [] }, none, { day: null, type: "del" }, now); assert.equal(d.set.delivery_fee, null); assert.deepEqual(d.warn, ["ناقص: الحي"]); }
   assert.equal(r.set.type, "pick"); assert.equal(r.set.total, 58); assert.equal(r.set.delivery_fee, null);
   r = planEdit(o, { type: "del", area: "الخالدية", time: "", items: [] }, { ...none, fee: 5, areaLabel: "الخالدية (توصيل 5 ر)" }, { day: null, type: null }, now);
   assert.equal(r.set.total, 63); assert.equal(r.set.delivery_fee, 5);

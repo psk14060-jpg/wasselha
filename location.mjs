@@ -146,6 +146,7 @@ export async function applyPlace(pool, orderId, place, log = console.log) {
     set.delivery_fee = fee; if (o.total != null) set.total = Number(o.total) - (Number(o.delivery_fee) || 0) + (fee || 0);
     note = note.replace(/\s*·?\s*⚠ ناقص: الحي(?=\s*·|$)/, fee == null ? " · ⚠ ناقص: رسوم الحي" : "").replace(/^\s*·\s*/, "");
   }
+  else if (!known && !(Number(o.delivery_fee) > 0)) set.delivery_fee = null; // unknown, not free
   const link = `📍 الموقع: ${place.url} (${place.name})`;
   set.note = (note.slice(0, 297 - link.length) + " · " + link).replace(/^ · /, "");
   const k = Object.keys(set);
