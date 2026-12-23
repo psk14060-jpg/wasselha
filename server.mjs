@@ -266,20 +266,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-23 (removed in the next commit): did MG-UT5RR's phone ever write or order (read only)
-  setTimeout(async () => { try {
-    const t = ms => ms ? new Date(+ms + 3 * 3600e3).toISOString().slice(5, 16) : null;
-    const o = (await pool.query("SELECT id, phone, status FROM orders WHERE ref='MG-UT5RR'")).rows[0], k = String(o.phone || "").replace(/\D/g, "").slice(-9);
-    const m = (await pool.query("SELECT dir,kind,body,result,at FROM wa_messages WHERE right(wa_from,9)=$1 ORDER BY at DESC LIMIT 25", [k])).rows.reverse();
-    console.log(`probe-ut2 status=${o.status} phoneDigits=${k.length} messages=${m.length}`);
-    for (const x of m) console.log("probe-ut2-wa " + t(x.at) + " " + x.dir + " " + x.kind + " | " + String(x.body || "").slice(0, 400).replace(/\n/g, " / ") + " | " + x.result);
-    const same = (await pool.query("SELECT num,op_day::text AS d,ref,source,type,status,area,total,delivery_fee FROM orders WHERE id<>$1 AND (right(regexp_replace(phone,'\\D','','g'),9)=$2 OR right(wa_from,9)=$2) ORDER BY created", [o.id, k])).rows;
-    console.log("probe-ut2-orders " + JSON.stringify(same));
-    const ar = (await pool.query("SELECT op_day::text AS d,num,area,delivery_fee FROM orders WHERE area LIKE '%حرس%' ORDER BY created DESC LIMIT 8")).rows;
-    console.log("probe-ut2-area " + JSON.stringify(ar));
-    const near = (await pool.query("SELECT right(wa_from,4) AS w,dir,left(body,160) AS b,at FROM wa_messages WHERE at BETWEEN $1 AND $2 AND body<>'' AND (body LIKE '%حرس%' OR body ~ 'MG-') ORDER BY at LIMIT 20", [Date.parse("2026-12-22T20:30:00+03:00"), Date.parse("2026-12-22T23:59:00+03:00")])).rows;
-    console.log("probe-ut2-near " + JSON.stringify(near.map(n => ({ ...n, at: t(n.at) }))));
-  } catch (e) { console.log("probe-ut2: " + e.message); } }, 4000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
