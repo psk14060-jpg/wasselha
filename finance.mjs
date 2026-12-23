@@ -6,7 +6,7 @@ import {opDayOf,addDays} from './dash.mjs';
 import {read} from './sheets.mjs';
 import {PLATFORMS} from './decisions.mjs';
 import {unifiedName} from './subsidy.mjs';
-import {estimate,foodRatio,takeRates,LABELS} from './profit.mjs';
+import {estimate,foodRatio,takeRates,unitCosts,agreedMenu,DEFAULT_TAKE,DEFAULT_CARD,LABELS} from './profit.mjs';
 import {fixed as fixedCosts} from './expenses.mjs';
 const channels={hunger:'هنقرستيشن',chefz:'ذا شفز',keeta:'كيتا',ninja:'نينجا'};
 const money=x=>Math.round((x+Number.EPSILON)*100)/100;
@@ -108,7 +108,8 @@ const invalid=error=>({error});
 export async function finance(pool,from,to,b=null,reader=read){
  const today=opDayOf(Date.now());
  if(!good(from)||!good(to)||from<'2026-10-31'||from>to||to>today||Date.parse(to)-Date.parse(from)>365*86400000)return invalid('اختر فترة صحيحة من بداية تشغيل اللوحة حتى يوم التشغيل الحالي، بحد أقصى ٣٦٦ يومًا');
- const [table,apps,menu,fallback]=await Promise.all([['الأرباح_والخسائر','1:24'],['مبيعات_التطبيقات','A2:I'],['المنيو والتكاليف','A2:E200'],['تكلفة_البضاعة','A15:C21']].map(a=>reader(...a).catch(()=>null)));
+ const [table,apps,menuTab,costTab]=await Promise.all([['الأرباح_والخسائر','1:24'],['مبيعات_التطبيقات','A2:I'],['المنيو والتكاليف','A2:E200'],['تكلفة_البضاعة','A1:C200']].map(a=>reader(...a).catch(()=>null)));
+ const unit=unitCosts(costTab),menu=agreedMenu(menuTab,unit.agreed),fallback=[...unit.extra].map(([n,v])=>[n,null,v]);
  await pool.query('CREATE TABLE IF NOT EXISTS mg_finance (id BIGSERIAL PRIMARY KEY, first_day date NOT NULL,last_day date NOT NULL, data jsonb NOT NULL, saved timestamptz DEFAULT now(), version int NOT NULL, UNIQUE(first_day,last_day,version))');
  await pool.query('CREATE TABLE IF NOT EXISTS mg_month_cost (id BIGSERIAL PRIMARY KEY, month text NOT NULL, item text NOT NULL, amount numeric, ref text NOT NULL, saved timestamptz DEFAULT now())');
  const db=await pool.connect();
@@ -148,10 +149,11 @@ export async function finance(pool,from,to,b=null,reader=read){
    r.cardRate=cr?r.plan.actual[cr].cardRate.amount:null;
    // a platform's cut saved on the page (from its contract) wins over the history of its monthly statements
    const rateNow={...rates},rateSrc={};
+   for(const [p,v] of Object.entries(DEFAULT_TAKE))if(rateNow[p]==null){rateNow[p]=v;rateSrc[p]='من كشف 1–15 نوفمبر وحوالته'}
    for(const p of r.statement.map(x=>x.name)){const k='take:'+p,mm=Object.keys(r.plan.actual).filter(m=>Number.isFinite(r.plan.actual[m]?.[k]?.amount)).sort().pop();
     if(mm){rateNow[p]=r.plan.actual[mm][k].amount/100;rateSrc[p]='من العقد (مسجّل '+mm+')'}}
-   r.takeSaved=Object.fromEntries(Object.entries(rateSrc).map(([p])=>[p,Math.round(rateNow[p]*1e4)/100]));
-   r.est=estimate({days:r.days,directSales:r.sales,statement:r.statement,rates:rateNow,rateSrc,food,waste:{cost:money(waste.s),count:waste.n,missing:waste.miss},plan:r.plan,cardRate:r.cardRate,cardSales});
+   r.takeSaved=Object.fromEntries(Object.entries(rateSrc).filter(([,v])=>v.startsWith('من العقد')).map(([p])=>[p,Math.round(rateNow[p]*1e4)/100]));
+   r.est=estimate({days:r.days,directSales:r.sales,statement:r.statement,rates:rateNow,rateSrc,food,waste:{cost:money(waste.s),count:waste.n,missing:waste.miss},plan:r.plan,cardRate:r.cardRate??DEFAULT_CARD,cardDefault:r.cardRate==null,cardSales});
    r.food=food;r.rates=rates;r.cardSales=cardSales;
    r.fingerprint=createHash('sha256').update(base+JSON.stringify(r.plan)).digest('hex');
   }

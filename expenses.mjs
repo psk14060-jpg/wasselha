@@ -1,6 +1,10 @@
 export const fixed={salaries:'الرواتب',rent:'إيجار المحل',housing:'سكن العمال',owner:'راتب المالك',net:'الإنترنت',permits:'الإقامات والتأمين',subs:'الاشتراكات'};
 export const variable=['gas','utilities','ads','other'];
 const sheetVar={gas:'الغاز',utilities:'الكهرباء والماء',ads:'تسويق'};
+// «الأرباح_والخسائر» is written with VAT; this page counts without it. Only bills that carry VAT are divided (pricing agent 2026-12-21:
+// gas 2,452 → 2,132); salaries, housing and rent carry none there
+const withVat=new Set(['gas','utilities','net','ads']);
+const exVat=(k,v)=>v!=null&&withVat.has(k)?Math.round(v/1.15*100)/100:v;
 const month=(m,i)=>new Date(Date.UTC(+m.slice(0,4),+m.slice(5)-1+i,1)).toISOString().slice(0,7);
 const day=x=>typeof x==='number'?new Date((x-25569)*86400000).toISOString().slice(0,7):String(x).trim();
 function number(x){
@@ -22,8 +26,8 @@ export function plan(from,to,table,actual){
     const row=table?.find(r=>String(r[0]).startsWith(fixed[key]));
     const col=columns.find(([d])=>d<=m);
     if(!saved&&col&&row){
-     total=number(row[col[1]]);
-     if(total!=null)source='شهري من الشيت '+col[0];
+     total=exVat(key,number(row[col[1]]));
+     if(total!=null)source='شهري من الشيت '+col[0]+(withVat.has(key)?' (بعد خصم الضريبة)':'');
     }
    }else{
     const at=d=>actual[d]?.[key]?.amount;
@@ -38,7 +42,7 @@ export function plan(from,to,table,actual){
       // no bill saved yet: the monthly figure in the sheet «الأرباح_والخسائر» (pricing agent, amounts with VAT), as an estimate
       const row=sheetVar[key]&&table?.find(r=>String(r[0]).startsWith(sheetVar[key]));
       const col=columns.find(([d])=>d<=m),v=row&&col?number(row[col[1]]):null;
-      if(v!=null){total=v;source='تقدير من الشيت '+col[0]}
+      if(v!=null){total=exVat(key,v);source='تقدير من الشيت '+col[0]+(withVat.has(key)?' (بعد خصم الضريبة)':'')}
       else source='ناقص • ما فيه فاتورة مسجّلة';
      }
     }

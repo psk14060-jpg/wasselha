@@ -6,6 +6,26 @@ import { fixed, variable } from "./expenses.mjs";
 
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
 const num = x => { const s = String(x ?? "").trim().replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/٫/g, ".").replace(/[٬,]/g, ""); return /^-?\d+(\.\d+)?$/.test(s) ? +s : null; };
+// Used until Hassan saves his own on the page, or a statement brings the real figure (pricing agent, «ملاحظات» 2026-12-21, rows 203 and 209):
+// The Chefz keeps 34% (its statement of 1–15 Nov against the transfer); the card machine averages 1.0% with VAT (mada and credit mixed)
+export const DEFAULT_TAKE = { "ذا شفز": 0.34 };
+export const DEFAULT_CARD = 1;
+
+// «تكلفة_البضاعة»: the unit costs agreed there. Table 4 (with VAT, new boxes) wins over «المنيو والتكاليف», whose sets are too low;
+// table 2 fills names the menu tab does not price. Found by their headers, not by row numbers.
+export function unitCosts(rows) {
+  const agreed = new Map(), extra = new Map(); let mode = 0;
+  for (const r of rows || []) {
+    const a = String(r?.[0] ?? "").trim(), h = String(r?.[2] ?? "").trim();
+    if (a === "الصنف") { mode = h === "التكلفة (منتج + تغليف)" ? 4 : h === "قبل الضريبة" ? 2 : 0; continue; }
+    if (!a || /^جدول/.test(a)) { mode = 0; continue; }
+    const v = num(r[2]); if (!mode || !(v > 0)) continue;
+    if (mode === 4) agreed.set(a, r2(v / 1.15)); else extra.set(a, v);
+  }
+  return { agreed, extra };
+}
+export const agreedMenu = (menu, agreed) => menu && menu.map(r => agreed.has(r[0]) ? Object.assign([...r], { 4: agreed.get(r[0]) }) : r);
+
 export const LABELS = { ...fixed, gas: "الغاز", utilities: "الكهرباء والماء", ads: "التسويق", other: "مصاريف أخرى وصيانة" };
 
 // Food cost as a share of menu price (without VAT), from the recipe costs in «المنيو والتكاليف», line by line: a line whose cost is
@@ -49,7 +69,7 @@ export function takeRates(rows) {
   return Object.fromEntries(Object.entries(t).map(([k, x]) => [k, x.sales > 0 ? Math.round(1e4 * x.take / x.sales) / 1e4 : null]));
 }
 
-export function estimate({ days, directSales, statement, rates, rateSrc, food, waste, plan, cardRate, cardSales, target = 3000 }) {
+export function estimate({ days, directSales, statement, rates, rateSrc, food, waste, plan, cardRate, cardDefault, cardSales, target = 3000 }) {
   const missing = [], left = [], notes = [];
   const lines = [];
   const add = (key, label, amount, kind, note = "", est = false) => lines.push({ key, label, amount: r2(amount), kind, note, est });
@@ -78,7 +98,7 @@ export function estimate({ days, directSales, statement, rates, rateSrc, food, w
   }
   if (waste?.cost) add("waste", "الهدر", waste.cost, "out", waste.count + " تسجيل بالتكلفة");
   if (waste?.missing) left.push({ key: "waste", text: "هدر بدون تكلفة: " + waste.missing + " تسجيل" });
-  if (cardRate != null && cardSales) add("card", "رسوم الشبكة", cardRate / 100 * cardSales, "out", cardRate + "٪ من مبيعات الشبكة");
+  if (cardRate != null && cardSales) add("card", "رسوم الشبكة", cardRate / 100 * cardSales, "out", cardRate + "٪ من مبيعات الشبكة" + (cardDefault ? " (متوسط تسويات الراجحي)" : ""), !!cardDefault);
   else if (cardSales) left.push({ key: "card", text: "رسوم الشبكة: النسبة ما انسجلت" });
   let monthly = 0;
   for (const k of [...Object.keys(fixed), ...variable]) {

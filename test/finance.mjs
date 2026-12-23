@@ -39,7 +39,7 @@ assert.equal((await run()).stale,true);
  assert.equal(a.rates['هنقرستيشن'],0.2);
  assert.equal(a.est.profit,null);
  assert.ok(a.est.missing.some(m=>m.key==='rent'));
- assert.ok(a.est.left.some(m=>m.key==='card'));
+ assert.equal(a.est.lines.find(l=>l.key==='card').est,true); // 1% default until his own rate is saved
  const bills=a.fixedKeys.map(k=>({month:'2026-11',item:k,amount:k==='rent'?'3000':'0',ref:'حسن'}));
  const v=a.history[0]?.version||0;
  const b2=await run2({bills,version:v,fingerprint:a.fingerprint});
@@ -49,7 +49,7 @@ assert.equal((await run()).stale,true);
  assert.equal(e.lines.find(l=>l.key==='waste').amount,6);
  assert.equal(e.lines.find(l=>l.key==='rent').amount,100);
  assert.equal(e.lines.find(l=>l.key==="gas").amount,10);
- assert.equal(e.profit,Math.round((rev-40-Math.round(food*rev*100)/100-6-100-10)*100)/100);
+ assert.equal(e.profit,Math.round((rev-40-Math.round(food*rev*100)/100-6-100-10-1.25)*100)/100);
  assert.ok(e.breakEven>0);
  const c=await run2({bills:[{month:'2026-11',item:'cardRate',amount:'2',ref:'mada'}],version:v,fingerprint:b2.fingerprint});
  assert.equal(c.est.lines.find(l=>l.key==='card').amount,2.5);

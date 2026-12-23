@@ -868,3 +868,16 @@ import { placeOf } from "../location.mjs";
   assert.equal(placeOf("https://maps.google.com?q=25.31,49.58"), null); assert.equal(placeOf(""), null);
   console.log("✓ a named place link gives its neighbourhood");
 }
+
+// pricing agent 2026-12-21 («ملاحظات» 203–209): sheet bills with VAT are counted without it; table 4 is the agreed unit cost
+import { unitCosts, agreedMenu } from "../profit.mjs"; import { plan as costPlan } from "../expenses.mjs";
+{
+  const t = [["t"], ["البند", "2026-11"], ["الرواتب", "11٬000"], ["الغاز", "2٬452"], ["الإنترنت", "240"], ["إيجار المحل", "2٬083"]];
+  const p = costPlan("2026-12-01", "2026-12-20", t, {});
+  assert.equal(p.values.salaries, 7096.77); assert.equal(p.values.gas, 1375.59); assert.equal(p.values.rent, 1343.87);
+  assert.equal(costPlan("2026-12-01", "2026-12-31", t, { "2026-12": { gas: { amount: 2000, ref: "x" } } }).values.gas, 2000); // a bill saved on the page is already without VAT
+  const u = unitCosts([["جدول 2"], ["الصنف", "شامل", "قبل الضريبة"], ["فطاير (10)", "7٫29", "6٫34"], ["مناقيش 5", "غير متوفر", "غير متوفر"], [], ["جدول 4"], ["الصنف", "سعر", "التكلفة (منتج + تغليف)"], ["تشكيلة (48 حبة)", "72", "21٫69"], ["طريقة الحساب"], [], ["الفترة", "a", "9788"]]);
+  assert.deepEqual([...u.agreed], [["تشكيلة (48 حبة)", 18.86]]); assert.deepEqual([...u.extra], [["فطاير (10)", 6.34]]);
+  assert.equal(agreedMenu([["تشكيلة (48 حبة)", "", "72", "", "15٫57"], ["كب", "", "", "", "8"]], u.agreed)[0][4], 18.86);
+  console.log("✓ finance: bills without VAT, agreed unit costs");
+}

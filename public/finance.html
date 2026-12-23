@@ -209,8 +209,8 @@ function render(r){
   h+='<details class="card" id="fixed"'+(fixedOpen?' open':'')+'><summary>المصاريف الثابتة والنسب<small>تنسجل مرة وتستمر</small></summary><div class="in"><form class="form" id="fxf"><p>المبلغ الشهري لكل بند. يستمر كل شهر لين تغيّره. اتركه فاضي لو ما تعرفه، واكتب صفر لو ما عندك هالمصروف.</p><div class="two">';
   const inp=(item,label,v,hint)=>'<label>'+esc(label)+'<input inputmode="decimal" data-item="'+esc(item)+'" value="'+(v==null?'':esc(v))+'" data-was="'+(v==null?'':esc(v))+'">'+(hint?'<div class="hint">'+esc(hint)+'</div>':'')+'</label>';
   for(const k of r.fixedKeys)h+=inp(k,r.labels[k],monthTotal(r,k));
-  h+='</div><h3>النسب</h3><div class="two">'+inp('cardRate','رسوم الشبكة ٪',r.cardRate,'من عقد جهاز الدفع، مثال ٠٫٨');
-  for(const st of r.statement){const hist=r.rates[st.name];h+=inp('take:'+st.name,'خصم '+st.name+' ٪',r.takeSaved?.[st.name],hist!=null?'من كشوفك السابقة '+ar(hist*100,1)+'٪، اكتب نسبة العقد لو تختلف':'من العقد: العمولة وكل الرسوم والعروض')}
+  h+='</div><h3>النسب</h3><div class="two">'+inp('cardRate','رسوم الشبكة ٪',r.cardRate,r.cardRate==null?'محسوبة الحين ١٪ (متوسط تسويات الراجحي)، اكتب نسبتك لو تختلف':'من عقد جهاز الدفع');
+  for(const st of r.statement){const hist=r.rates[st.name];h+=inp('take:'+st.name,'خصم '+st.name+' ٪',r.takeSaved?.[st.name],hist!=null?'من كشوفك السابقة '+ar(hist*100,1)+'٪، اكتب نسبة العقد لو تختلف':st.name==='ذا شفز'?'محسوبة الحين ٣٤٪ من كشفها، اكتب نسبتك لو تختلف':'من العقد: العمولة وكل الرسوم والعروض')}
   h+='</div>';
   h+='<label>تبدأ من شهر<input type="month" id="fxm" min="2025-10" max="'+r.to.slice(0,7)+'" value="'+r.from.slice(0,7)+'"></label><button class="btn" style="width:100%">حفظ</button></form></div></details>';
   // monthly bills
@@ -222,7 +222,7 @@ function render(r){
     'تكلفة الأكل والتغليف: من تكلفة كل صنف في «المنيو والتكاليف» على الأصناف اللي انباعت فعلًا ('+pct(r.food.coverage)+' من قيمة الطلبات لها تكلفة)، وتنطبق نفس النسبة على مبيعات التطبيقات.',
     'التطبيقات: المبيعات بسعر المنيو من الكشوف، وخصم المنصة = الفرق بين المبيعات والمبلغ المحوّل لك (عروض وعمولة وكل الرسوم).',
     'رسوم التوصيل يدفعها العميل للمندوب، فما تدخل في المبيعات ولا في المصاريف.',
-    'المصاريف الشهرية موزعة على أيام الفترة.'+(a.rows.some(x=>/الشيت/.test(x.source))?' اللي جاية من شيت «الأرباح والخسائر» مكتوبة شاملة الضريبة، فالربح هنا محسوب بحذر.':''),...E.notes];
+    'المصاريف الشهرية موزعة على أيام الفترة.'+(a.rows.some(x=>/الشيت/.test(x.source))?' الغاز والكهرباء والإنترنت والتسويق مكتوبة في الشيت شاملة الضريبة، فتنحسب هنا بعد خصمها.':''),...E.notes];
   h+=how.map(t=>'<p>• '+esc(nice(t))+'</p>').join('');
   h+='<h3 style="font-size:15px;margin:12px 0 4px">مصدر كل مصروف</h3>'+a.rows.map(x=>'<div class="ln"><span>'+esc(r.labels[x.key])+' · '+esc(nice(x.m))+'<small>'+esc(nice(x.source))+(x.partial?' · حصة الفترة':'')+'</small></span><b class="n">'+(x.share==null?'—':ar(x.share))+'</b></div>').join('')+'</div></details>';
   // purchases and suppliers
@@ -232,7 +232,7 @@ function render(r){
   // days
   h+='<details class="card"><summary>مبيعات المحل يوم بيوم</summary><div class="in">'+r.daily.map(d=>'<div class="ln"><span>'+dlabel(d.date)+'<small>'+ar(d.count)+' طلب</small></span><b class="n">'+ar(d.sales)+'</b></div>').join('')+'<p>شامل الضريبة، بعد المرتجع، بدون التوصيل والتطبيقات. أيام عدّ الدرج: '+ar(r.counted)+' من '+ar(r.days)+'.</p></div></details>';
   // the accountant's close
-  h+='<details class="card" id="close"'+(dirty?' open':'')+'><summary>الإقفال الشهري (للمحاسب)<small>'+(closed?'مقفل':r.stale?'تغيّرت المصادر':last?'مسودة':'ما بدأ')+'</small></summary><div class="in"><form class="form" id="sheet"><p>للأرقام الفعلية من الكشوف والجرد. الخانة الفاضية تاخذ الرقم المحسوب. اللي تكتبه يحل محله لهذي الفترة. ما فيه أي دفع.</p>';
+  h+='<details class="card" id="close"'+(dirty?' open':'')+'><summary>الإقفال الشهري (للمحاسب)<small>'+(closed?'مقفل':r.stale?'تغيّرت المصادر':last?'مسودة':'ما بدأ')+'</small></summary><div class="in">'+(r.from.startsWith('2026-12')?'<p class="note">جرد أول ديسمبر ناقص (بدون الدجاج والموزريلا والطحين والمعجنات الجاهزة)، فتكلفة الأكل بالجرد لديسمبر بتطلع أعلى من الحقيقة. أول شهر دقيق بالجرد هو يناير.</p>':'')+'<form class="form" id="sheet"><p>للأرقام الفعلية من الكشوف والجرد. الخانة الفاضية تاخذ الرقم المحسوب. اللي تكتبه يحل محله لهذي الفترة. ما فيه أي دفع.</p>';
   Object.entries(r.fields).forEach(([k],i)=>{if(GROUP[i])h+='<h3>'+GROUP[i]+'</h3>';
     h+='<label>'+esc(FL[k]||r.fields[k])+'<input inputmode="decimal" autocomplete="off" id="v_'+k+'" value="'+esc(last?.values?.[k])+'" placeholder="'+(a.values[k]==null?'غير متوفر':'تلقائي '+ar(a.values[k],2))+'"></label>'});
   h+='<label>مصادر المطابقة وملاحظات الفروقات<textarea id="note" maxlength="500">'+esc(last?.note)+'</textarea></label><label class="check"><input type="checkbox" id="verified"> راجعت المبيعات وكشوف كل القنوات والجرد والمصاريف والضريبة وفرق التحصيل</label><div class="two"><button class="btn" value="draft">حفظ وحساب</button><button class="btn ghost" value="close">إقفال</button></div></form>';
