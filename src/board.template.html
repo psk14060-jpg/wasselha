@@ -932,6 +932,7 @@ function setSeg(id,v){$(id).querySelectorAll("button").forEach(x=>x.setAttribute
 let MENU=null;
 async function loadMenu(){
   try{MENU=await api("GET","/api/board/menu");}catch(e){MENU=MENU||{products:[],areas:[],rules:{}};}
+  if(S.ready)render(); // the waiting cards write their WhatsApp suggestion from the menu
   renderTiles(); fillAreas();
   $("menuSrc").textContent=MENU.source==="site"?"من الموقع":"نسخة احتياطية";
 }
