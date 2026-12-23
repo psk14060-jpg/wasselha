@@ -881,3 +881,17 @@ import { unitCosts, agreedMenu } from "../profit.mjs"; import { plan as costPlan
   assert.equal(agreedMenu([["تشكيلة (48 حبة)", "", "72", "", "15٫57"], ["كب", "", "", "", "8"]], u.agreed)[0][4], 18.86);
   console.log("✓ finance: bills without VAT, agreed unit costs");
 }
+
+// Hassan 2026-12-23: one ready text for any website order that was not finished
+import { webReminder } from "../webremind.mjs";
+{
+  const o = { ref: "MG-AAAAA", type: "del", name: "سارة", area: "اسكان الحرس الوطني", items: "1 × كب بيتزا 28 قطعة — 47 ريال", total: 47, deliveryFee: null };
+  const a = webReminder(o, "اليوم", "6:30 مساءً", 0, false);
+  for (const x of ["MG-AAAAA", "سارة", "كب بيتزا 28", "اليوم 6:30 مساءً", "47 ريال + رسوم التوصيل حسب موقعك", "أرسل لنا موقعك"]) assert.ok(a.includes(x), x);
+  assert.ok(!/مجاني|الحد الأدنى|null|undefined|\n\n\n/.test(a));
+  const b = webReminder({ ...o, deliveryFee: 5, total: 52, area: "الخالدية (توصيل 5 ر)" }, "بكرة", "4:00 مساءً", 60, false);
+  assert.ok(b.includes("الحد الأدنى للتوصيل لمنطقتك 60 ريال، باقي لك 13 ريال") && b.includes("(منها 5 رسوم التوصيل)") && b.includes("التوصيل: الخالدية\n"));
+  const c = webReminder({ ...o, type: "pick", area: "", name: "", deliveryFee: 0 }, "اليوم", "4:00 مساءً", 60, true);
+  assert.ok(c.includes("الاستلام: من المحل") && !c.includes("موقعك") && !c.includes("الموعد:") && c.includes("الوقت اللي يناسبك") && !c.includes("رسوم"));
+  console.log("✓ website reminder text");
+}

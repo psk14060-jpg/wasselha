@@ -339,6 +339,7 @@ select{font:inherit;width:100%;border:1px solid var(--line);background:var(--sur
 {{SUBSIDY}}
 {{CAPACITY}}
 {{ITEMLINES}}
+{{WEBREMIND}}
 
 /* ---------- time (Riyadh, UTC+3 all year; operating day starts 06:00) ---------- */
 let skew=0; /* server clock minus device clock */
@@ -541,15 +542,18 @@ function pendingCard(o,t){
       <button type="button" class="sm" data-act="dismiss">ليس طلبًا</button>
     </div>
   </div>`;
-  const wa=waLink(o.phone);
+  // the chat opens with the reminder written (webremind.mjs); nothing is sent until the staff press send
+  let wa=waLink(o.phone);
+  if(wa&&o.source==="web"){const dk=opDayOf(o.due),dd=new Date(dk+"T12:00:00Z"),day=dk===dayKey(0)?"اليوم":dk===dayKey(1)?"بكرة":["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"][dd.getUTCDay()]+" "+dd.getUTCDate()+"/"+(dd.getUTCMonth()+1);
+    wa+="?text="+encodeURIComponent(webReminder(o,day,fmtClock(o.due).replace(" ص"," صباحًا").replace(" م"," مساءً"),minFor(Number(o.deliveryFee)||0),o.due<t));}
   return `<div class="pc ${age>=30?"stale":""}" data-id="${esc(o.id)}">
     <div class="top"><span class="ref">${esc(o.ref)}</span><span class="type ${o.type==="del"?"del":""}">${o.type==="del"?"توصيل":"استلام"}</span>
       <span class="refchip">${fmtClock(o.due)}</span><span class="refchip">قبل ${age} د</span></div>
-    ${o.source==="web"?`<div class="note">طلب من الموقع ما وصلت رسالته بالواتساب. ${wa?"كلّم العميل يكمّل طلبه.":"ما فيه رقم جوال."}</div>`:""}
+    ${o.source==="web"?`<div class="note">طلب من الموقع ما وصلت رسالته بالواتساب. ${wa?"الزر يفتح محادثته والرسالة جاهزة، اضغطوا إرسال.":"ما فيه رقم جوال."}</div>`:""}
     <div><strong>${esc(o.name||"بدون اسم")}</strong>${o.phone?` · <span class="refchip">${esc(o.phone)}</span>`:""}${o.type==="del"&&o.area?` · <span class="area">${esc(o.area)}</span>`:""}</div>
     <div class="sum">${esc(items.join(" · "))}${o.total!=null?" — "+esc(o.total)+" ريال":""}</div>
     <div class="row">
-      ${wa?`<a class="sm" href="${wa}" target="_blank" rel="noopener">راسله بالواتساب</a>`:""}
+      ${wa?`<a class="sm" href="${esc(wa)}" target="_blank" rel="noopener">راسله بالواتساب</a>`:""}
       <button type="button" class="go" data-act="confirm">وصلت رسالته — أكّد للمطبخ</button>
       <button type="button" class="sm" data-act="dismiss">ما وصلت</button>
     </div>

@@ -382,13 +382,16 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
   // 2026-11-20 #4 (MG-6SYX2): the shop copied the customer's website message into another chat and approved there.
   // A website order number the shop itself wrote in this chat in the last 30 minutes points to the order being approved.
   if (!pendingWeb) {
-    const outRef = (await pool.query(
-      `SELECT body FROM wa_messages WHERE wa_from=$1 AND dir='out' AND at > $2 AND at <= $3 AND body ~* 'MG-[A-Z0-9]{4,8}' ORDER BY at DESC LIMIT 1`,
-      [m.from, now - 30 * 60e3, m.ts + 1000])).rows[0];
-    const ref = outRef && (outRef.body.match(/MG-[A-Z0-9]{4,8}/i) || [])[0];
-    if (ref) {
-      pendingWeb = (await pool.query(`SELECT id, num FROM orders WHERE ref=$1 AND source='web' AND status='pending' AND created > $2`, [ref.toUpperCase(), now - 24 * 3600e3])).rows[0];
-      if (pendingWeb) log(`wa: approval in another chat → website order ${ref.toUpperCase()} #${pendingWeb.num}`);
+    // 2026-12-23: the reminder for an unfinished order carries its number too, and the customer may answer hours later: then the order's
+    // own phone must be this chat's.
+    const outs = (await pool.query(
+      `SELECT body, at FROM wa_messages WHERE wa_from=$1 AND dir='out' AND at > $2 AND at <= $3 AND body ~* 'MG-[A-Z0-9]{4,8}' ORDER BY at DESC LIMIT 5`,
+      [m.from, now - 72 * 3600e3, m.ts + 1000])).rows;
+    for (const x of outs) {
+      const ref = x.body.match(/MG-[A-Z0-9]{4,8}/i)[0].toUpperCase();
+      pendingWeb = (await pool.query(`SELECT id, num FROM orders WHERE ref=$1 AND source='web' AND status='pending' AND (created > $2 OR due > $3)
+        AND ($4 OR right(regexp_replace(phone,'\\D','','g'),9) = right($5,9))`, [ref, now - 24 * 3600e3, now, Number(x.at) > now - 30 * 60e3, m.from])).rows[0];
+      if (pendingWeb) { log(`wa: approval by order number → website order ${ref} #${pendingWeb.num}`); break; }
     }
   }
   if (pendingWeb) {
