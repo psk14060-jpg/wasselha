@@ -266,6 +266,22 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
+  // ONE-OFF 2026-12-23 (removed in the next commit): order MG-UT5RR and its chat, read only (Hassan 10:39)
+  setTimeout(async () => { try {
+    const t = ms => ms ? new Date(+ms + 3 * 3600e3).toISOString().slice(5, 16) : null;
+    const o = (await pool.query("SELECT * FROM orders WHERE ref LIKE '%UT5RR%' LIMIT 1")).rows[0];
+    if (!o) { console.log("probe-ut no order"); return; }
+    const { wa_from, phone, raw, name, ...x } = o;
+    console.log("probe-ut " + JSON.stringify({ ...x, ph: String(phone || "").slice(-4), wa: String(wa_from || "").slice(-4), due: t(o.due), created: t(o.created), updated: t(o.updated), confirmed_at: t(o.confirmed_at), asap: raw?.asap, day: raw?.dayText, time: raw?.timeLabel, rawKeys: Object.keys(raw || {}).join(",") }).slice(0, 1800));
+    const ev = (await pool.query("SELECT kind,from_status,to_status,due,items,at FROM order_events WHERE order_id=$1 ORDER BY id", [o.id])).rows;
+    console.log("probe-ut-ev " + JSON.stringify(ev.map(e => ({ ...e, due: t(e.due), at: t(e.at) }))).slice(0, 2500));
+    const men = (await pool.query("SELECT DISTINCT wa_from FROM wa_messages WHERE body LIKE '%UT5RR%'")).rows.map(r => r.wa_from);
+    const who = [...new Set([wa_from, ...men].filter(Boolean))], from = Number(o.created) - 24 * 3600e3;
+    for (const w of who) { const m = (await pool.query("SELECT dir,kind,body,result,at FROM wa_messages WHERE wa_from=$1 AND at > $2 ORDER BY at DESC LIMIT 40", [w, from])).rows.reverse();
+      for (const x of m) console.log("probe-ut-wa " + w.slice(-4) + " " + t(x.at) + " " + x.dir + " " + x.kind + " | " + String(x.body || "").slice(0, 500).replace(/\n/g, " / ") + " | " + x.result); }
+    const same = (await pool.query("SELECT num,op_day::text AS d,ref,source,type,status,total,due,created FROM orders WHERE id<>$1 AND (phone=$2 OR wa_from = ANY($3)) AND created > $4 ORDER BY created", [o.id, phone, who, from - 48 * 3600e3])).rows;
+    console.log("probe-ut-same " + JSON.stringify(same.map(s => ({ ...s, due: t(s.due), created: t(s.created) }))));
+  } catch (e) { console.log("probe-ut: " + e.message); } }, 4000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
