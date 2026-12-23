@@ -266,13 +266,13 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // Hassan 2026-12-23 14:46: the staff confirmed MG-UT5RR by mistake (#3), then cancelled it. Back to «بانتظار تأكيدك» with a waiting
-  // number and no cancellation. Only what was pressed before this moment is undone (updated < …).
+  // Hassan 2026-12-23 14:46 and 14:50: MG-UT5RR went to the kitchen by itself (a tap landed on the wrong button, see PRESS in the board).
+  // Back to «بانتظار تأكيدك»; only what happened before this moment, and never an order approved in its chat (wa_from).
   {
     const r = await pool.query(`UPDATE orders SET status='pending', confirmed_at=NULL, cancel_reason=NULL, updated=$1,
       num=(SELECT LEAST(COALESCE(MIN(num),0),0)-1 FROM orders x WHERE x.op_day=orders.op_day)
-      WHERE ref='MG-UT5RR' AND status='cancelled' AND updated < 1798026505000 RETURNING num`, [Date.now()]);
-    if (r.rowCount) console.log("fix: MG-UT5RR cancelled #3 → waiting #" + r.rows[0].num);
+      WHERE ref='MG-UT5RR' AND status IN ('new','cancelled','dismissed') AND wa_from IS NULL AND updated < 1798026811000 RETURNING num`, [Date.now()]);
+    if (r.rowCount) console.log("fix: MG-UT5RR back to waiting #" + r.rows[0].num);
   }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$

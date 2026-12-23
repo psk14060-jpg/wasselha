@@ -1226,6 +1226,25 @@ function render(){
   S.rendered=S.ready;
 }
 
+/* ---------- a press does what the finger touched ----------
+   2026-12-23 (MG-UT5RR): the first touch turned the sound on and hid the red sound bar, the page moved up before the click arrived, and
+   «راسله بالواتساب» became «أكّد للمطبخ» / «ما وصلت». The same can happen whenever the board redraws under a finger. So the button that was
+   pressed is remembered; a click that lands on another one is stopped and given to the pressed one. */
+const PRESS={el:null,key:"",x:0,y:0,at:0,moved:false};
+const pressable=n=>n&&n.closest?n.closest("button,a,[data-act]"):null;
+const pressKey=el=>{const h=el.closest("[data-id]");return [h?h.dataset.id:"",el.id,el.tagName,JSON.stringify(el.dataset),el.textContent.trim()].join("|");};
+window.addEventListener("pointerdown",e=>{const el=pressable(e.target);Object.assign(PRESS,{el,key:el?pressKey(el):"",x:e.clientX,y:e.clientY,at:Date.now(),moved:false});},true);
+window.addEventListener("pointerup",e=>{if(Math.hypot(e.clientX-PRESS.x,e.clientY-PRESS.y)>14)PRESS.moved=true;},true);
+window.addEventListener("click",e=>{
+  if(!e.isTrusted||!e.detail||!PRESS.at||Date.now()-PRESS.at>3000)return;
+  const el=pressable(e.target),was=PRESS.el,key=PRESS.key,moved=PRESS.moved;PRESS.at=0;
+  if(el===was||(el&&was&&pressKey(el)===key))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(!was||moved)return;
+  const to=was.isConnected?was:[...document.querySelectorAll("button,a")].find(x=>pressKey(x)===key);
+  if(to&&!to.disabled)to.click();
+},true);
+
 /* ---------- actions ---------- */
 const findOrder=id=>S.orders.find(o=>o.id===id);
 async function patch(o,body,okMsg){
@@ -1797,7 +1816,7 @@ function syncSound(){
 }
 function wake(){try{const c=ac();const b=c.createBuffer(1,1,22050);const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0);}catch(e){}
   loadClip("new-order");loadClip("start-prep");loadClip("kitchen-alert");}
-function unlock(){wake();if(!S.unlocked){S.unlocked=true;syncSound();if(S.master){keepAwake();bell(2);}beat();}}
+function unlock(){wake();if(!S.unlocked){S.unlocked=true;setTimeout(syncSound,600);if(S.master){keepAwake();bell(2);}beat();}}
 async function setMaster(on){
   S.master=on; unlock(); syncSound();
   try{await api("POST","/api/board/settings",{sound:on});toast(on?"شغّلت التنبيه على كل الأجهزة":"طفّيت التنبيه على كل الأجهزة");}

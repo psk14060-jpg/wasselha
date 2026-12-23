@@ -895,3 +895,11 @@ import { webReminder } from "../webremind.mjs";
   assert.ok(c.includes("الاستلام: من المحل") && !c.includes("موقعك") && !c.includes("الموعد:") && c.includes("الوقت اللي يناسبك") && !c.includes("رسوم"));
   console.log("✓ website reminder text");
 }
+
+// 2026-12-23: a tap that landed on another button because the page moved under the finger (MG-UT5RR confirmed instead of WhatsApp)
+{
+  const b = fs.readFileSync(new URL("../src/board.template.html", import.meta.url), "utf8");
+  assert.ok(b.indexOf('window.addEventListener("pointerdown"') > 0 && b.includes("if(el===was||(el&&was&&pressKey(el)===key))return;"));
+  assert.ok(!/S\.unlocked=true;syncSound\(\)/.test(b), "the sound bar must not leave between the touch and the click");
+  console.log("✓ a press runs the button that was touched");
+}
