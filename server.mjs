@@ -266,12 +266,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  // ONE-OFF 2026-12-23 (removed in the next commit): what MG-UT5RR's customer answered before the card was dismissed at 15:08 (read only)
-  setTimeout(async () => { try {
-    const k = String((await pool.query("SELECT phone FROM orders WHERE ref='MG-UT5RR'")).rows[0].phone).replace(/\D/g, "").slice(-9);
-    for (const x of (await pool.query("SELECT dir,body,at FROM wa_messages WHERE right(wa_from,9)=$1 ORDER BY at DESC LIMIT 12", [k])).rows.reverse())
-      console.log("probe-ut3 " + new Date(+x.at + 3 * 3600e3).toISOString().slice(11, 16) + " " + x.dir + " | " + String(x.body || "").slice(0, 400).replace(/\n/g, " / "));
-  } catch (e) { console.log("probe-ut3: " + e.message); } }, 4000);
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
