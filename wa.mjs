@@ -3,6 +3,7 @@
 // - Other customer text is read by Claude; if it is an order, it becomes a "review and confirm" card.
 // - Several messages from the same customer within 20 minutes update one card instead of creating many.
 
+import { reminderChoice } from "./webremind.mjs";
 import { EDIT, pickTarget, planEdit, editNote, opStart, bareArea } from "./edits.mjs";
 import { recordAdMention } from "./admention.mjs";
 import { getMenu } from "./menu.mjs";
@@ -395,12 +396,31 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
     }
   }
   if (pendingWeb) {
-    const nn = (await pool.query(`UPDATE orders SET status='new', confirmed_at=$2, updated=$2 WHERE id=$1 RETURNING num`, [pendingWeb.id, now])).rows[0];
+    const nn = (await pool.query(`UPDATE orders SET status='new', confirmed_at=$2, updated=$2, wa_from=COALESCE(wa_from,$3) WHERE id=$1 RETURNING num, ref`, [pendingWeb.id, now, m.from])).rows[0];
     if (nn) pendingWeb.num = nn.num; // a waiting website order takes its real number at approval (trigger mg_live_num)
     log(`wa: website order #${pendingWeb.num} approved`);
+    // the board's reminder offered numbered additions (webremind.mjs): «1» adds that line, «استلام» makes it pickup, and the stated fee is set
+    const rem = nn && (await pool.query("SELECT body, at FROM wa_messages WHERE wa_from=$1 AND dir='out' AND at > $2 AND at <= $3 AND body LIKE '%' || $4 || '%' ORDER BY at DESC LIMIT 1",
+      [m.from, now - 72 * 3600e3, m.ts + 1000, nn.ref || "—"])).rows[0];
+    if (rem) {
+      const ins = (await pool.query("SELECT id, body, at FROM wa_messages WHERE wa_from=$1 AND dir<>'out' AND at >= $2 AND at <= $3 ORDER BY at", [m.from, Number(rem.at) - 1000, m.ts + 1000])).rows;
+      const c = reminderChoice(rem.body, ins.map(r => r.body)), o = (await pool.query("SELECT * FROM orders WHERE id=$1", [pendingWeb.id])).rows[0];
+      const set = {}, fee0 = o.type === "del" ? Number(o.delivery_fee) || 0 : 0; let total = o.total == null ? null : Number(o.total);
+      if (c.pickup) { Object.assign(set, { type: "pick", area: "", delivery_fee: null }); if (total != null) total -= fee0; }
+      else if (o.type === "del" && !fee0 && c.fee) { set.delivery_fee = c.fee; if (total != null) total += c.fee; }
+      if (c.line) { set.items = o.items + "\n" + c.line; if (total != null) total += c.price; }
+      if (Object.keys(set).length) {
+        set.total = total; set.note = ["✏️ من الواتساب: " + (c.line ? "أضاف " + c.line.replace(/ — .*$/, "") : c.pickup ? "صار استلام (كان توصيل)" : "رسوم التوصيل " + c.fee), o.note].filter(Boolean).join(" · ").slice(0, 300);
+        const k = Object.keys(set); await pool.query(`UPDATE orders SET ${k.map((x, i) => `${x}=$${i + 2}`).join(", ")} WHERE id=$1`, [o.id, ...k.map(x => set[x])]);
+        log(`wa: reminder answer on #${pendingWeb.num}: ${c.line ? "added " + c.line : c.pickup ? "pickup" : "fee " + c.fee}`);
+      }
+      if (c.unclear) await pool.query("UPDATE orders SET note=LEFT('⚠ العميل غيّر اختياره للإضافة، راجع المحادثة · ' || COALESCE(note,''), 300) WHERE id=$1", [o.id]);
+      if (c.reply != null) { pendingWeb.answered = ins[c.reply].id; pendingWeb.pickup = !!c.pickup; }
+      if (!c.pickup && o.type === "del") await locationFromChat(pool, o.id, ins, log); // a pin sent before the approval
+    }
     // 2026-12-22 #3: sent as pickup with the note «اريده توصيل» (and said so in the chat); the card stayed pickup
     const f = (await pool.query("SELECT type, note FROM orders WHERE id=$1", [pendingWeb.id])).rows[0];
-    if (f && f.type === "pick") {
+    if (f && f.type === "pick" && !pendingWeb.pickup) {
       const said = (await pool.query("SELECT body, at FROM wa_messages WHERE wa_from=$1 AND dir='in' AND at > $2 AND at <= $3 ORDER BY at", [m.from, now - APPROVAL_WINDOW, m.ts + 1000])).rows.filter(r => !/MG-[A-Z0-9]{4,8}/i.test(r.body));
       if (typeHint([f.note, ...said.map(r => r.body)]) === "del") {
         await pool.query("UPDATE orders SET type='del', delivery_fee=NULL, note=LEFT(TRIM(BOTH ' ·' FROM '⚠ ناقص: الحي · العميل يبي توصيل (الموقع أرسله استلام) · ' || COALESCE(note,'')), 300), updated=$2 WHERE id=$1", [pendingWeb.id, now]);
@@ -437,7 +457,7 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
     else if (r.dir !== "out" && /MG-[A-Z0-9]{4,8}/i.test(r.body)) start = i + 1;
     if (i > 0 && Number(r.at) - Number(all[i - 1].at) > SESSION_GAP) start = Math.max(start, i);
   }
-  const rows = all.slice(start).filter(r => !/MG-[A-Z0-9]{4,8}/i.test(r.body));
+  const rows = all.slice(start).filter(r => !/MG-[A-Z0-9]{4,8}/i.test(r.body) && !(pendingWeb && r.id === pendingWeb.answered));
   const customerRows = rows.filter(r => r.dir !== "out");
   if (pendingWeb && !customerRows.length) return `approved_website_order #${pendingWeb.num}`;
   if (prev && !customerRows.length) return `already_approved #${prev.num}`;

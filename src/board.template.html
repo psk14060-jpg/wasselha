@@ -22,6 +22,7 @@ body{margin:0;padding-top:env(safe-area-inset-top,0px)}
 .plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
 .pc{background:var(--surface);border:2px dashed var(--accent);border-radius:10px;padding:10px 12px;display:grid;gap:6px;min-width:0}
 .pc.stale{border-color:var(--line);opacity:.75}
+.pc.stale:has(a.go){opacity:1}
 .pc .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ref{font-family:var(--f-mono);font-weight:600;font-size:18px;direction:ltr;letter-spacing:.02em}
 .pc .sum{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
@@ -29,7 +30,7 @@ body{margin:0;padding-top:env(safe-area-inset-top,0px)}
 .pc .row .go{flex:1 1 auto}
 .refchip{font-family:var(--f-mono);font-size:12px;color:var(--muted);direction:ltr}
 .pc.wa{border-color:var(--wa)}
-.pc .row a.sm{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.pc .row a.go{display:flex;flex:1 1 100%;align-items:center;justify-content:center;text-decoration:none;min-height:48px;font-size:16px}
 .rawt{font-size:13px;color:var(--muted)}
 #apPanel .aprow{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
 #apPanel .aprow b{grid-column:1/-1}
@@ -545,7 +546,7 @@ function pendingCard(o,t){
   // the chat opens with the reminder written (webremind.mjs); nothing is sent until the staff press send
   let wa=waLink(o.phone);
   if(wa&&o.source==="web"){const dk=opDayOf(o.due),dd=new Date(dk+"T12:00:00Z"),day=dk===dayKey(0)?"اليوم":dk===dayKey(1)?"بكرة":["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"][dd.getUTCDay()]+" "+dd.getUTCDate()+"/"+(dd.getUTCMonth()+1);
-    wa+="?text="+encodeURIComponent(webReminder(o,day,fmtClock(o.due).replace(" ص"," صباحًا").replace(" م"," مساءً"),minFor(Number(o.deliveryFee)||0),o.due<t));}
+    wa+="?text="+encodeURIComponent(webReminder(o,day,fmtClock(o.due).replace(" ص"," صباحًا").replace(" م"," مساءً"),minFor(reminderFee(o)||0),o.due<t,MENU?MENU.products:[]));}
   return `<div class="pc ${age>=30?"stale":""}" data-id="${esc(o.id)}">
     <div class="top"><span class="ref">${esc(o.ref)}</span><span class="type ${o.type==="del"?"del":""}">${o.type==="del"?"توصيل":"استلام"}</span>
       <span class="refchip">${fmtClock(o.due)}</span><span class="refchip">قبل ${age} د</span></div>
@@ -553,8 +554,8 @@ function pendingCard(o,t){
     <div><strong>${esc(o.name||"بدون اسم")}</strong>${o.phone?` · <span class="refchip">${esc(o.phone)}</span>`:""}${o.type==="del"&&o.area?` · <span class="area">${esc(o.area)}</span>`:""}</div>
     <div class="sum">${esc(items.join(" · "))}${o.total!=null?" — "+esc(o.total)+" ريال":""}</div>
     <div class="row">
-      ${wa?`<a class="sm" href="${esc(wa)}" target="_blank" rel="noopener">راسله بالواتساب</a>`:""}
-      <button type="button" class="go" data-act="confirm">وصلت رسالته — أكّد للمطبخ</button>
+      ${wa?`<a class="go" href="${esc(wa)}" target="_blank" rel="noopener">💬 راسله بالواتساب</a>`:""}
+      <button type="button" class="${wa?"sm":"go"}" data-act="confirm">وصلت رسالته — أكّد للمطبخ</button>
       <button type="button" class="sm" data-act="dismiss">ما وصلت</button>
     </div>
   </div>`;

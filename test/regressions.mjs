@@ -882,18 +882,26 @@ import { unitCosts, agreedMenu } from "../profit.mjs"; import { plan as costPlan
   console.log("✓ finance: bills without VAT, agreed unit costs");
 }
 
-// Hassan 2026-12-23: one ready text for any website order that was not finished
-import { webReminder } from "../webremind.mjs";
+// Hassan 2026-12-23: one ready text, with a suggestion that completes the order, for any website order that was not finished
+import { webReminder, reminderChoice, reminderPicks } from "../webremind.mjs";
 {
+  const P = [{ id: "kabajiSugar", name: "كباجي جبن سائل برشة سكر", variants: [{ tag: "10 قطع", price: 20 }, { tag: "20 قطعة", price: 38 }] }, { id: "miniSugar", name: "ميني كباجي بالسكر", variants: [{ tag: "35 قطعة", price: 35 }] },
+    { id: "cupPizza", name: "كب بيتزا", variants: [{ tag: "28 قطعة", price: 47 }, { tag: "42 قطعة", price: 65 }] }, { id: "triangles", name: "فطائر مثلثة", variants: [{ tag: "10 قطع", price: 20 }, { tag: "20 قطعة", price: 35 }, { tag: "30 قطعة", price: 45 }] }, { id: "boats18", name: "قوارب", variants: [{ tag: "18 قطعة", price: 35 }] }];
   const o = { ref: "MG-AAAAA", type: "del", name: "سارة", area: "اسكان الحرس الوطني", items: "1 × كب بيتزا 28 قطعة — 47 ريال", total: 47, deliveryFee: null };
-  const a = webReminder(o, "اليوم", "6:30 مساءً", 0, false);
-  for (const x of ["MG-AAAAA", "سارة", "كب بيتزا 28", "اليوم 6:30 مساءً", "47 ريال + رسوم التوصيل حسب موقعك", "أرسل لنا موقعك"]) assert.ok(a.includes(x), x);
-  assert.ok(!/مجاني|الحد الأدنى|null|undefined|\n\n\n/.test(a));
-  const b = webReminder({ ...o, deliveryFee: 5, total: 52, area: "الخالدية (توصيل 5 ر)" }, "بكرة", "4:00 مساءً", 60, false);
-  assert.ok(b.includes("الحد الأدنى للتوصيل لمنطقتك 60 ريال، باقي لك 13 ريال") && b.includes("(منها 5 رسوم التوصيل)") && b.includes("التوصيل: الخالدية\n"));
-  const c = webReminder({ ...o, type: "pick", area: "", name: "", deliveryFee: 0 }, "اليوم", "4:00 مساءً", 60, true);
-  assert.ok(c.includes("الاستلام: من المحل") && !c.includes("موقعك") && !c.includes("الموعد:") && c.includes("الوقت اللي يناسبك") && !c.includes("رسوم"));
-  console.log("✓ website reminder text");
+  const a = webReminder(o, "اليوم", "6:30 مساءً", 80, false, P);
+  for (const x of ["MG-AAAAA", "سارة", "47 ريال + رسوم التوصيل 20 ريال", "1️⃣ كباجي جبن سائل برشة سكر، 20 قطعة بـ 38 ريال ⭐", "48 قطعة بـ 85 ريال، و105 مع التوصيل", "2️⃣ ميني كباجي بالسكر، 35 قطعة بـ 35 ريال", "3️⃣ استلام من المحل", "(80 ريال)", "1 أو 2 أو 3"]) assert.ok(a.includes(x), x);
+  assert.ok(!/null|undefined|NaN|\n\n\n/.test(a));
+  assert.deepEqual(reminderChoice(a, ["السلام عليكم", "١"]), { fee: 20, reply: 1, line: "1 × كباجي جبن سائل برشة سكر 20 قطعة — 38 ريال", price: 38 });
+  assert.equal(reminderChoice(a, ["2️⃣"]).price, 35); assert.equal(reminderChoice(a, ["الثالث"]).pickup, true);
+  assert.equal(reminderChoice(a, ["الساعة 1", "بكم 2؟", "أكّد"]).line, undefined); assert.deepEqual(reminderChoice(a, ["1", "لا خليها 2"]), { fee: 20, unclear: true });
+  const free = webReminder({ ...o, area: "النايفية (توصيل مجاني)", deliveryFee: 0, total: 92, items: o.items + "\n1 × فطائر مثلثة 30 قطعة — 45 ريال" }, "بكرة", "4:00 مساءً", 60, false, P);
+  assert.ok(free.includes("(التوصيل مجاني)") && free.includes("«أكّد»") && !free.includes("حد التوصيل") && free.includes("10 قطع بـ 20 ريال") && !free.includes("3️⃣"));
+  const unk = webReminder({ ...o, area: "حي بعيد", deliveryFee: 0 }, "اليوم", "4:00 مساءً", 60, false, P); assert.ok(unk.includes("حسب موقعك") && !/مجاني|حد التوصيل/.test(unk));
+  const pick = webReminder({ ...o, type: "pick", area: "", name: "", deliveryFee: 0, items: "1 × كباجي نوتيلا 20 قطعة — 38 ريال", total: 38 }, "", "", 60, true, P);
+  assert.ok(pick.includes("كله حلا") && !pick.includes("موقعك") && !pick.includes("رسوم") && pick.includes("الوقت اللي يناسبك"));
+  assert.ok(webReminder({ ...o, deliveryFee: 5, area: "الخالدية (توصيل 5 ر)", total: 52 }, "اليوم", "4:00 مساءً", 60, false, []).includes("وباقي لك 13 ريال")); // no menu loaded
+  assert.equal(reminderPicks("1 × مناقيش 5 قطع — 12 ريال", P, 68).list[0].qty, 2);
+  console.log("✓ website reminder text and its answers");
 }
 
 // 2026-12-23: a tap that landed on another button because the page moved under the finger (MG-UT5RR confirmed instead of WhatsApp)
