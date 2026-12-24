@@ -267,11 +267,10 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  { // ONE-OFF 2026-12-24: an earlier one-off marked every old unfinished website order as reminded; only those still on the board (today on) should be.
-    // Left marked, a two-month-old order could be revived by an approval in the same chat. Safe to run again: it only touches that run's own stamp.
-    const r = await pool.query("UPDATE orders SET reminded_at=NULL, updated=created WHERE status='pending' AND source='web' AND op_day < '2026-12-24' AND reminded_at BETWEEN 1798135020000 AND 1798135140000");
-    const q = await pool.query("SELECT ref, op_day::text AS d, status FROM orders WHERE reminded_at IS NOT NULL");
-    console.log("oneoff undone:", r.rowCount, "kept:", JSON.stringify(q.rows));
+  { // ONE-OFF READ (removed in the next commit): why today's waiting website orders came back
+    const t = ms => ms == null ? "-" : new Date(Number(ms) + 3 * 3600e3).toISOString().slice(5, 19);
+    const q = await pool.query("SELECT id, num, ref, source, status, created, due, updated, reminded_at, confirmed_at, total, right(COALESCE(wa_from,phone,''),4) AS who FROM orders WHERE op_day >= '2026-12-24' AND (source='web' OR status IN ('pending','dismissed')) ORDER BY created");
+    for (const o of q.rows) console.log(`oneoff ${o.ref || "-"} #${o.num} ${o.source}/${o.status} …${o.who} total=${o.total} created=${t(o.created)} due=${t(o.due)} updated=${t(o.updated)} reminded=${t(o.reminded_at)} confirmed=${t(o.confirmed_at)}`);
   }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
@@ -900,6 +899,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (b.muteAlert !== undefined) put("alert_muted", !!b.muteAlert);
         if (b.reminded !== undefined) put("reminded_at", b.reminded ? Date.now() : null);
+        if (b.reminded !== undefined) console.log(`reminded: ${m[1]} → ${b.reminded ? "off the board" : "back on the board"} by hand`);
         if (b.confirm === true) { put("confirmed_at", Date.now()); put("needs_review", false); }
         if (b.name !== undefined) put("name", clip(b.name, 60));
         if (b.phone !== undefined) put("phone", clip(b.phone, 20));
