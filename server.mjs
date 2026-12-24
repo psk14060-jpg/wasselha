@@ -267,11 +267,11 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  { // ONE-OFF 2026-12-24 (Hassan): the waiting website orders on the screen were already contacted
-    const r = await pool.query("UPDATE orders SET reminded_at=$1, updated=$1 WHERE status='pending' AND source='web' AND reminded_at IS NULL AND created <= 1798134360000 RETURNING ref, created", [Date.now()]);
-    console.log("oneoff reminded:", r.rowCount, JSON.stringify(r.rows));
-    const q = await pool.query("SELECT ref, source, created FROM orders WHERE status='pending' AND reminded_at IS NULL");
-    console.log("oneoff still waiting:", q.rowCount, JSON.stringify(q.rows));
+  { // ONE-OFF 2026-12-24: an earlier one-off marked every old unfinished website order as reminded; only those still on the board (today on) should be.
+    // Left marked, a two-month-old order could be revived by an approval in the same chat. Safe to run again: it only touches that run's own stamp.
+    const r = await pool.query("UPDATE orders SET reminded_at=NULL, updated=created WHERE status='pending' AND source='web' AND op_day < '2026-12-24' AND reminded_at BETWEEN 1798135020000 AND 1798135140000");
+    const q = await pool.query("SELECT ref, op_day::text AS d, status FROM orders WHERE reminded_at IS NOT NULL");
+    console.log("oneoff undone:", r.rowCount, "kept:", JSON.stringify(q.rows));
   }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
