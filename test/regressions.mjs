@@ -911,3 +911,10 @@ import { webReminder, reminderChoice, reminderPicks } from "../webremind.mjs";
   assert.ok(!/S\.unlocked=true;syncSound\(\)/.test(b), "the sound bar must not leave between the touch and the click");
   console.log("✓ a press runs the button that was touched");
 }
+
+// Hassan 2026-12-24: a waiting website order leaves the board once its WhatsApp button is pressed, and the approval brings it back
+{
+  const b = fs.readFileSync(new URL("../src/board.template.html", import.meta.url), "utf8");
+  assert.ok(b.includes('o.status==="pending"&&!o.remindedAt') && b.includes('data-act="unremind"') && b.includes('a==="remind"'));
+  console.log("✓ reminded website orders leave the waiting list");
+}

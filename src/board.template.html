@@ -550,11 +550,11 @@ function pendingCard(o,t){
   return `<div class="pc ${age>=30?"stale":""}" data-id="${esc(o.id)}">
     <div class="top"><span class="ref">${esc(o.ref)}</span><span class="type ${o.type==="del"?"del":""}">${o.type==="del"?"توصيل":"استلام"}</span>
       <span class="refchip">${fmtClock(o.due)}</span><span class="refchip">قبل ${age} د</span></div>
-    ${o.source==="web"?`<div class="note">طلب من الموقع ما وصلت رسالته بالواتساب. ${wa?"الزر يفتح محادثته والرسالة جاهزة، اضغطوا إرسال.":"ما فيه رقم جوال."}</div>`:""}
+    ${o.source==="web"?`<div class="note">طلب من الموقع ما وصلت رسالته بالواتساب. ${wa?"الزر يفتح محادثته والرسالة جاهزة، اضغطوا إرسال. بعدها يخرج من اللوحة ويرجع إذا اعتمدتوه في الواتساب.":"ما فيه رقم جوال."}</div>`:""}
     <div><strong>${esc(o.name||"بدون اسم")}</strong>${o.phone?` · <span class="refchip">${esc(o.phone)}</span>`:""}${o.type==="del"&&o.area?` · <span class="area">${esc(o.area)}</span>`:""}</div>
     <div class="sum">${esc(items.join(" · "))}${o.total!=null?" — "+esc(o.total)+" ريال":""}</div>
     <div class="row">
-      ${wa?`<a class="go" href="${esc(wa)}" target="_blank" rel="noopener">💬 راسله بالواتساب</a>`:""}
+      ${wa?`<a class="go" ${o.source==="web"?`data-act="remind" `:""}href="${esc(wa)}" target="_blank" rel="noopener">💬 راسله بالواتساب</a>`:""}
       <button type="button" class="${wa?"sm":"go"}" data-act="confirm">وصلت رسالته — أكّد للمطبخ</button>
       <button type="button" class="sm" data-act="dismiss">ما وصلت</button>
     </div>
@@ -563,7 +563,10 @@ function pendingCard(o,t){
 function render(){
   const t=now();
   const all=S.orders.filter(visible);
-  const pend=all.filter(o=>o.status==="pending").sort((a,b)=>a.created-b.created);
+  // Hassan 2026-12-24: once its WhatsApp reminder is opened the card leaves the board; the approval in WhatsApp brings it back as a new
+  // order. Until then it is listed under «المنتهية» as «راسلناهم وننتظر ردهم», where a wrong press is undone.
+  const asked=all.filter(o=>o.status==="pending"&&o.remindedAt).sort((a,b)=>b.remindedAt-a.remindedAt);
+  const pend=all.filter(o=>o.status==="pending"&&!o.remindedAt).sort((a,b)=>a.created-b.created);
   $("pending").hidden=!pend.length;
   $("plist").innerHTML=pend.map(o=>pendingCard(o,t)).join("");
   const live=all.filter(o=>["new","prep","ready","out"].includes(o.status)).sort((a,b)=>a.due-b.due);
@@ -605,13 +608,13 @@ function render(){
     (subs?`<span class="chip">دعم التوصيل من المحل <b>${Math.round(subs)}</b> ر</span>`:"");
   const doneL=all.filter(o=>o.status==="done").sort((a,b)=>b.updated-a.updated);
   const cxL=all.filter(o=>["cancelled","dismissed"].includes(o.status)).sort((a,b)=>b.updated-a.updated);
-  $("finSum").textContent="المنتهية ("+doneL.length+") · الملغاة ("+cxL.length+")";
+  $("finSum").textContent="المنتهية ("+doneL.length+") · الملغاة ("+cxL.length+")"+(asked.length?" · بانتظار رد العميل ("+asked.length+")":"");
   const finLabel=o=>o.status==="cancelled"?"ملغي":o.status==="dismissed"?"لم تصل رسالته":(o.type==="del"?"وصل":"استُلم");
   const frow=o=>`<div class="frow ${o.status!=="done"?"cx":""}" data-id="${esc(o.id)}">
       <strong class="num">#${esc(o.num)}</strong><span>${esc(o.name||"بدون اسم")}</span><span class="mono">${fmtClock(o.due)}</span>
       <span>${finLabel(o)}</span>${o.total!=null?`<span class="mono">${esc(o.total)} ر</span>`:""}
       ${o.status==="cancelled"&&waNumber(o)&&!blackOf(o)?`<button type="button" class="sm noshow" data-act="noshow">🚫 ما جاء</button>`:""}${giftBtn(o)}<button type="button" class="sm" data-act="${o.status==="done"?"back":"restore"}">${o.status==="done"?"رجوع":"استرجاع"}</button></div>`;
-  $("flist").innerHTML=`<h3 class="fhead">المنتهية (${doneL.length})</h3>${doneL.length?doneL.map(frow).join(""):`<div class="empty">لا يوجد</div>`}
+  $("flist").innerHTML=(asked.length?`<h3 class="fhead">راسلناهم وننتظر ردهم (${asked.length})</h3>${asked.map(o=>`<div class="frow" data-id="${esc(o.id)}"><strong class="num">${esc(o.ref||"")}</strong><span>${esc(o.name||"بدون اسم")}</span><span class="mono">${fmtClock(o.due)}</span><span>راسلناه ${fmtClock(o.remindedAt)}</span>${o.total!=null?`<span class="mono">${esc(o.total)} ر</span>`:""}<button type="button" class="sm" data-act="unremind">رجّعه للوحة</button></div>`).join("")}`:"")+`<h3 class="fhead">المنتهية (${doneL.length})</h3>${doneL.length?doneL.map(frow).join(""):`<div class="empty">لا يوجد</div>`}
     <h3 class="fhead">الملغاة (${cxL.length}) <small>ما تدخل في المبيعات</small></h3>${cxL.length?cxL.map(frow).join(""):`<div class="empty">لا يوجد</div>`}`;
   /* warning sound: once when an order turns late, then every 2 minutes while any order is still late */
   const lateAll=live.filter(o=>isLate(o,t));
@@ -691,6 +694,8 @@ document.addEventListener("click",e=>{
     if(a==="paydone"){S.payAsk=null;patch(o,{status:"done",pay:b.dataset.pay});batchCheck("done");}
     else if(a==="go"){patch(o,{status:b.dataset.to});batchCheck(b.dataset.to);}
     else if(a==="back"){const p=o.status==="done"?(o.type==="del"?"out":"ready"):PREV[o.status];if(p)patch(o,{status:p});}
+    else if(a==="remind") patch(o,{reminded:true},"خرج من اللوحة، ويرجع إذا كتبتوا له «تم اعتماد طلبك»"); // the link itself opens WhatsApp
+    else if(a==="unremind") patch(o,{reminded:false});
     else if(a==="restore") patch(o,{status:o.status==="dismissed"?"pending":"new"});
     else if(a==="confirm") patch(o,{status:"new",confirm:true},"أُكّد الطلب #"+o.num+" وانتقل للمطبخ");
     else if(a==="kioskpay") patch(o,{status:"new",confirm:true,pay:b.dataset.pay,due:kioskDue(o)},"انتقل الطلب #"+o.num+" للمطبخ");

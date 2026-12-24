@@ -202,6 +202,7 @@ async function migrate() {
   await pool.query(`CREATE TABLE IF NOT EXISTS kitchen_alerts (id BIGSERIAL PRIMARY KEY, text TEXT NOT NULL, at BIGINT NOT NULL,
     from_dev TEXT, from_name TEXT, heard JSONB NOT NULL DEFAULT '[]', ack_at BIGINT, ack_by TEXT)`);
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS alert_muted BOOLEAN NOT NULL DEFAULT false");
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS reminded_at BIGINT"); // waiting website order: the staff opened its WhatsApp reminder
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancel_reason TEXT");
   // one courier for several deliveries: same batch_id, drop order batch_seq, group leaves the shop at batch_out
   await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS batch_id TEXT");
@@ -372,7 +373,7 @@ function rowToOrder(r) {
     note: r.note, due: Number(r.due), created: Number(r.created), updated: Number(r.updated),
     confirmedAt: r.confirmed_at ? Number(r.confirmed_at) : null, outAt: r.out_at ? Number(r.out_at) : null,
     waFrom: r.wa_from || null, rawText: r.raw_text || "", needsReview: !!r.needs_review, appRef: r.app_ref || "",
-    giftOut: r.gift_out || null, giftIn: r.gift_in || null, alertMuted: !!r.alert_muted,
+    giftOut: r.gift_out || null, giftIn: r.gift_in || null, alertMuted: !!r.alert_muted, remindedAt: r.reminded_at == null ? null : Number(r.reminded_at),
     travelMin: r.travel_min == null ? null : Number(r.travel_min), dest: r.dest || null,
     prepAt: r.prep_at == null ? null : Number(r.prep_at),
     pay: r.pay || null, enteredBy: r.entered_by || null, heard: r.heard || null, prepaid: !!r.prepaid,
@@ -892,6 +893,7 @@ const server = http.createServer(async (req, res) => {
           if (b.status === "cancelled") put("cancel_reason", clip(b.cancelReason, 40) || null);
         }
         if (b.muteAlert !== undefined) put("alert_muted", !!b.muteAlert);
+        if (b.reminded !== undefined) put("reminded_at", b.reminded ? Date.now() : null);
         if (b.confirm === true) { put("confirmed_at", Date.now()); put("needs_review", false); }
         if (b.name !== undefined) put("name", clip(b.name, 60));
         if (b.phone !== undefined) put("phone", clip(b.phone, 20));

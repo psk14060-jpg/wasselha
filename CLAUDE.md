@@ -249,3 +249,5 @@ Deploy: push branch `minigeesh-orders`, then trigger the deploy (Render shows au
 - 2026-12-23 أسلوب البيع على أي طلب معلق (حسن 15:06): `webReminder` يرشح إضافتين تكمّل الطلب (مالح ← حلا، حلا ← مالح)، وتحت حد التوصيل أصغر حجم يغطي الفرق + خيار استلام. بدون خصم ولا استعجال مزيّف ولا ادعاء ما له رقم. «راسله بالواتساب» صار الزر الكبير، و«أكّد للمطبخ» صغير.
 - رد العميل «1/2/3» يُطبّق وقت «تم اعتماد طلبك» (`reminderChoice`): يضيف السطر ويحرك الإجمالي، أو يحوّله استلام، ويحط رسوم التوصيل المكتوبة، والموقع اللي أرسله قبل الاعتماد. غيّر رأيه («1» ثم «لا») = ⚠ راجع المحادثة.
 - الحرس الوطني (مو في قائمة الموقع): رسوم 20 وحد 80 في `FAR_UNLISTED`.
+
+- 2026-12-24 (Hassan): pressing «راسله بالواتساب» on a waiting website order sets `reminded_at` and takes the card off the board; status stays `pending`. «تم اعتماد طلبك» in WhatsApp sets it to `new`, so it returns as a new order. The press does not prove the message was sent, so these orders stay listed in the finished panel («راسلناهم وننتظر ردهم») with «رجّعه للوحة». /admin still counts them as unfinished.

@@ -390,7 +390,7 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
       [m.from, now - 72 * 3600e3, m.ts + 1000])).rows;
     for (const x of outs) {
       const ref = x.body.match(/MG-[A-Z0-9]{4,8}/i)[0].toUpperCase();
-      pendingWeb = (await pool.query(`SELECT id, num FROM orders WHERE ref=$1 AND source='web' AND status='pending' AND (created > $2 OR due > $3)
+      pendingWeb = (await pool.query(`SELECT id, num FROM orders WHERE ref=$1 AND source='web' AND status='pending' AND (created > $2 OR due > $3 OR reminded_at > $2)
         AND ($4 OR right(regexp_replace(phone,'\\D','','g'),9) = right($5,9))`, [ref, now - 24 * 3600e3, now, Number(x.at) > now - 30 * 60e3, m.from])).rows[0];
       if (pendingWeb) { log(`wa: approval by order number → website order ${ref} #${pendingWeb.num}`); break; }
     }
