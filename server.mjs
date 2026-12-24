@@ -267,6 +267,12 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
+  { // ONE-OFF 2026-12-24 (Hassan): the waiting website orders on the screen were already contacted
+    const r = await pool.query("UPDATE orders SET reminded_at=$1, updated=$1 WHERE status='pending' AND source='web' AND reminded_at IS NULL AND created <= 1798134360000 RETURNING ref, created", [Date.now()]);
+    console.log("oneoff reminded:", r.rowCount, JSON.stringify(r.rows));
+    const q = await pool.query("SELECT ref, source, created FROM orders WHERE status='pending' AND reminded_at IS NULL");
+    console.log("oneoff still waiting:", q.rowCount, JSON.stringify(q.rows));
+  }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
