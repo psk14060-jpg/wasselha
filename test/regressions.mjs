@@ -915,6 +915,6 @@ import { webReminder, reminderChoice, reminderPicks } from "../webremind.mjs";
 // Hassan 2026-12-24: a waiting website order leaves the board once its WhatsApp button is pressed, and the approval brings it back
 {
   const b = fs.readFileSync(new URL("../src/board.template.html", import.meta.url), "utf8");
-  assert.ok(b.includes('o.status==="pending"&&!o.remindedAt') && b.includes('data-act="unremind"') && b.includes('a==="remind"'));
+  assert.ok(b.includes('o.status==="pending"&&!o.remindedAt') && !b.includes('unremind') && b.includes('a==="remind"'));
   console.log("✓ reminded website orders leave the waiting list");
 }
