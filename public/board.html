@@ -892,76 +892,6 @@ const linesSum = t => normItemLines(t).split("\n").reduce((s, l) => { const m = 
 // lines with no price (to warn the shop the total did not move for them)
 const unpricedLines = t => normItemLines(t).split("\n").filter(l => l && !/—\s*[\d.]+\s*ريال/.test(l));
 
-// The WhatsApp text for a website order whose customer never sent the confirmation (Hassan 2026-12-23: «أريدها لأي طلب لا يكتمل», then
-// «أساليب التسويق تطبق على أي طلب معلق»). Built into the board: «راسله بالواتساب» opens the chat with it written; the staff press send.
-// The order number in it ties the customer's answer to this order, and a reply «1» / «2» / «3» is applied at approval (reminderChoice, wa.mjs).
-// Rules of the text: a real suggestion that completes the order (sweet with savoury), pieces before price, the delivery minimum after the
-// suggestion, one easy answer. No discount, no invented urgency or claims.
-const FAR_UNLISTED = [[/الحرس/, 20]]; // delivery fee of areas the website does not list (last two orders there: 20; minimum 80, Hassan 2026-12-23)
-const reminderFee = o => {
-  const fee = Number(o.deliveryFee) || 0;
-  if (fee > 0 || (o.deliveryFee != null && /مجاني/.test(o.area || ""))) return fee;
-  const far = FAR_UNLISTED.find(([r]) => r.test(o.area || "")); return far ? far[1] : null;
-};
-const reminderPieces = l => { const m = String(l).replace(/—.*$/, "").match(/^(\d+)\s*×.*?(\d+)\s*(?:قطع|حب)/); return m ? +m[1] * +m[2] : null; };
-// two additions from the menu: what the order lacks; with a gap to the minimum, the smallest size that closes it
-function reminderPicks(items, products, gap) {
-  const t = String(items || ""), sweet = /كباجي|نوتيلا|كراميل|تشكيلة 115/.test(t), savoury = /بيتزا|فطائر|فطاير|قوارب|مناقيش|سمبوسة|الحشوات|تشكيلة/.test(t);
-  const want = !sweet ? ["kabajiSugar", "miniSugar"] : !savoury ? ["cupPizza", "triangles"] : ["triangles", "boats18", "kabajiSugar", "miniSugar", "cupPizza"];
-  const why = !sweet ? "طلبك كله مالح، وش رأيك تكمّله بحلا؟" : !savoury ? "طلبك كله حلا، وش رأيك تضيف له شي مالح؟" : "وش رأيك تزيد التنويع في طلبك؟";
-  const list = [];
-  for (const id of want) {
-    const p = (products || []).find(x => x.id === id); if (!p || !p.variants?.length || (sweet && savoury && t.includes(p.name))) continue;
-    const vs = p.variants.slice().sort((a, b) => a.price - b.price), v = vs.find(x => x.price >= gap) || vs[vs.length - 1], qty = gap ? Math.ceil(gap / v.price) : 1;
-    if (qty <= 3) list.push({ qty, name: p.name, tag: v.tag, price: v.price * qty });
-  }
-  if (!gap) list.sort((a, b) => a.price - b.price);
-  return { why, list: list.slice(0, 2) };
-}
-function webReminder(o, day, clock, min, late, products) {
-  const del = o.type === "del", fee = del ? reminderFee(o) : 0;
-  const area = String(o.area || "").replace(/^📍\s*/, "").replace(/\s*\(.*\)\s*$/, "").trim();
-  const lines = String(o.items || "").split("\n").map(x => x.trim()).filter(Boolean);
-  const sub = o.total == null ? null : Number(o.total) - (del ? Number(o.deliveryFee) || 0 : 0), gap = del && fee != null && min && sub != null && sub < min ? min - sub : 0;
-  const { why, list } = sub == null ? { list: [] } : reminderPicks(o.items, products, gap);
-  const have = lines.map(reminderPieces), pcs = have.length && have.every(n => n) ? have.reduce((a, b) => a + b, 0) : null;
-  const emoji = ["1️⃣", "2️⃣", "3️⃣"];
-  const opts = list.map((p, i) => { const add = reminderPieces(`${p.qty} × ${p.name} ${p.tag}`), tot = sub + p.price;
-    return `${emoji[i]} ${p.qty > 1 ? p.qty + " × " : ""}${p.name}، ${p.tag} بـ ${p.price} ريال${i === 0 && /كباجي جبن/.test(p.name) ? " ⭐" : ""}\nيصير طلبك ${pcs && add ? (pcs + add) + " قطعة " : ""}بـ ${tot} ريال${fee ? `، و${tot + fee} مع التوصيل` : ""}`; });
-  const pick = gap && opts.length ? `${emoji[opts.length]} استلام من المحل في حي النايفية، طلبك كما هو بـ ${sub} ريال` : "";
-  const n = opts.length + (pick ? 1 : 0);
-  return [
-    `السلام عليكم${o.name ? " " + String(o.name).trim() : ""}، معك مينيقيش 🌿`, "",
-    "وصلنا طلبك من الموقع، وباقي تأكيدك عشان نبدأ تجهيزه:", "",
-    `رقم الطلب: ${o.ref}`, ...lines.map(x => "• " + x),
-    del ? `التوصيل: ${area || "حسب موقعك"}` : "الاستلام: من المحل، حي النايفية",
-    late ? "" : `الموعد: ${day} ${clock}`,
-    sub == null ? "" : !del ? `الإجمالي: ${sub} ريال` : fee == null ? `الإجمالي: ${sub} ريال + رسوم التوصيل حسب موقعك` : fee ? `الإجمالي: ${sub} ريال + رسوم التوصيل ${fee} ريال` : `الإجمالي: ${sub} ريال (التوصيل مجاني)`, "",
-    ...(opts.length ? [`${why} نرشح لك:`, "", ...opts.flatMap(x => [x, ""])] : []),
-    ...(pick ? [pick, "", `وبأي إضافة منها يكتمل حد التوصيل لمنطقتك (${min} ريال)${fee ? `، ورسوم التوصيل نفسها ما تزيد` : ""}.`, ""]
-      : gap ? [`حد التوصيل لمنطقتك ${min} ريال وباقي لك ${gap} ريال، أو تقدر تستلمه من المحل.`, ""] : []),
-    (pick ? `وش نجهز لك؟ رد علينا بالرقم (${Array.from({ length: n }, (_, i) => i + 1).join(" أو ")})` : `لطلبك كما هو رد بكلمة «أكّد»${n ? "، وللإضافة رد برقمها" : ""}`)
-      + (del ? (pick ? "، وإذا توصيل أرسل لنا موقعك" : "، وأرسل لنا موقعك") : "") + (late ? "، واكتب الوقت اللي يناسبك" : "") + ".", "",
-    "سعداء بخدمتك 🤍",
-  ].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "")).join("\n");
-}
-// the customer's answer to that text → { line, price } · { pickup } · null, and the delivery fee the text stated
-function reminderChoice(sent, replies) {
-  const feeM = String(sent).match(/\+ رسوم التوصيل (\d+(?:\.\d+)?) ريال/), out = { fee: feeM ? +feeM[1] : null };
-  const num = s => { const t = String(s).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[\ufe0f\u20e3.،!]/g, "").replace(/[أإ]/g, "ا").trim();
-    const m = t.match(/^(?:ابي|ابغى|اختار|تمام|طيب)?\s*(?:ال)?(?:خيار|رقم)?\s*(1|2|3|الاول|الثاني|الثالث)(?:\s*(?:لو سمحت|لو سمحتي|من فضلك|الله يعطيك العافيه|شكرا|تمام))?$/);
-    return m ? { "1": 1, "2": 2, "3": 3, "الاول": 1, "الثاني": 2, "الثالث": 3 }[m[1]] : null; };
-  const picked = (replies || []).map((r, i) => [num(r), i]).filter(([n]) => n).pop();
-  if (!picked) return out;
-  // «1» then «لا خليها 2»: a person reads it, nothing is guessed
-  if (replies.slice(picked[1] + 1).some(r => /(?:^|\s)(?:لا|بدل|بدله|غير|غيره|خله|خلها|خليها|خليه)(?=\s|$)/.test(r))) return { ...out, unclear: true };
-  const l = String(sent).split("\n").find(x => x.startsWith(picked[0] + "\ufe0f\u20e3")); if (!l) return out;
-  out.reply = picked[1];
-  if (/استلام من المحل/.test(l)) return { ...out, pickup: true };
-  const m = l.match(/^\d\ufe0f\u20e3 (?:(\d+) × )?(.+)، (.+?) بـ (\d+(?:\.\d+)?) ريال/); if (!m) return out;
-  return { ...out, line: `${m[1] || 1} × ${m[2]} ${m[3]} — ${m[4]} ريال`, price: +m[4] };
-}
-
 
 /* ---------- time (Riyadh, UTC+3 all year; operating day starts 06:00) ---------- */
 let skew=0; /* server clock minus device clock */
@@ -1027,13 +957,12 @@ async function load(){
     if(day!==dayKey(S.dayOff)){inflight=false;return;}
     /* website orders stay off the board until the shop approves them in WhatsApp; they then arrive as new orders */
     if(j.costs)setSheetCosts(j.costs,j.subsidyActive!==false); /* costs and subsidy switch from the shared sheet */
-    /* Hassan 2026-12-21 («ابدا كل شي»): a website order still waiting after 10 minutes shows in «بانتظار تأكيدك» so the shop can
-       reach the customer; it is never counted as known, so its approval still announces a new order */
-    const webWait=o=>o.source==="web"&&o.status==="pending";
-    j.orders=j.orders.filter(o=>!webWait(o)||j.now-o.created>=600000);
-    const ids=new Set(j.orders.filter(o=>!webWait(o)).map(o=>o.id));
+    /* Hassan 2026-12-25: unfinished website orders are never shown here (nobody who was messaged completed the order).
+       The approval in WhatsApp still brings the order in as a new one; /admin still counts the unfinished ones. */
+    j.orders=j.orders.filter(o=>!(o.source==="web"&&(o.status==="pending"||o.status==="dismissed")));
+    const ids=new Set(j.orders.map(o=>o.id));
     if(S.known&&S.dayKnown===day){
-      const fresh=j.orders.filter(o=>!S.known.has(o.id)&&!webWait(o));
+      const fresh=j.orders.filter(o=>!S.known.has(o.id));
       if(fresh.length){
         toast(fresh.length===1?"أُضيف طلب جديد #"+fresh[0].num:"أُضيفت "+fresh.length+" طلبات");
         if(S.sound)announceNew();
@@ -1137,13 +1066,6 @@ function ticket(o,t){
 /* 05xxxxxxxx / 9665… / +9665… → a wa.me link (null without a usable Saudi mobile) */
 function waLink(ph){const d=String(ph||"").replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g,"");
   const m=d.match(/^(?:00966|966|0)?(5\d{8})$/);return m?"https://wa.me/966"+m[1]:null;}
-function pendWa(o,t){
-  // the chat opens with the reminder written (webremind.mjs); nothing is sent until the staff press send
-  let wa=waLink(o.phone);
-  if(wa&&o.source==="web"){const dk=opDayOf(o.due),dd=new Date(dk+"T12:00:00Z"),day=dk===dayKey(0)?"اليوم":dk===dayKey(1)?"بكرة":["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"][dd.getUTCDay()]+" "+dd.getUTCDate()+"/"+(dd.getUTCMonth()+1);
-    wa+="?text="+encodeURIComponent(webReminder(o,day,fmtClock(o.due).replace(" ص"," صباحًا").replace(" م"," مساءً"),minFor(reminderFee(o)||0),o.due<t,MENU?MENU.products:[]));}
-  return wa;
-}
 function pendingCard(o,t){
   const age=Math.round((t-o.created)/60000);
   const items=(o.items||"").split("\n").filter(Boolean);
@@ -1171,15 +1093,14 @@ function pendingCard(o,t){
       <button type="button" class="sm" data-act="dismiss">ليس طلبًا</button>
     </div>
   </div>`;
-  const wa=pendWa(o,t);
+  const wa=waLink(o.phone);
   return `<div class="pc ${age>=30?"stale":""}" data-id="${esc(o.id)}">
     <div class="top"><span class="ref">${esc(o.ref)}</span><span class="type ${o.type==="del"?"del":""}">${o.type==="del"?"توصيل":"استلام"}</span>
       <span class="refchip">${fmtClock(o.due)}</span><span class="refchip">قبل ${age} د</span></div>
-    ${o.source==="web"?`<div class="note">طلب من الموقع ما وصلت رسالته بالواتساب. ${wa?"الزر يفتح محادثته والرسالة جاهزة، اضغطوا إرسال. بعدها يخرج من اللوحة ويرجع إذا اعتمدتوه في الواتساب.":"ما فيه رقم جوال."}</div>`:""}
     <div><strong>${esc(o.name||"بدون اسم")}</strong>${o.phone?` · <span class="refchip">${esc(o.phone)}</span>`:""}${o.type==="del"&&o.area?` · <span class="area">${esc(o.area)}</span>`:""}</div>
     <div class="sum">${esc(items.join(" · "))}${o.total!=null?" — "+esc(o.total)+" ريال":""}</div>
     <div class="row">
-      ${wa?`<a class="go" ${o.source==="web"?`data-act="remind" `:""}href="${esc(wa)}" target="_blank" rel="noopener">💬 راسله بالواتساب</a>`:""}
+      ${wa?`<a class="go" href="${esc(wa)}" target="_blank" rel="noopener">💬 راسله بالواتساب</a>`:""}
       <button type="button" class="${wa?"sm":"go"}" data-act="confirm">وصلت رسالته — أكّد للمطبخ</button>
       <button type="button" class="sm" data-act="dismiss">ما وصلت</button>
     </div>
@@ -1188,10 +1109,7 @@ function pendingCard(o,t){
 function render(){
   const t=now();
   const all=S.orders.filter(visible);
-  // Hassan 2026-12-24: once its WhatsApp reminder is opened the card leaves the board; the approval in WhatsApp brings it back as a new
-  // order. Until then it is listed under «المنتهية» as «راسلناهم وننتظر ردهم», with no way back by hand: both were returned from the shop screen the same evening.
-  const asked=all.filter(o=>o.status==="pending"&&o.remindedAt).sort((a,b)=>b.remindedAt-a.remindedAt);
-  const pend=all.filter(o=>o.status==="pending"&&!o.remindedAt).sort((a,b)=>a.created-b.created);
+  const pend=all.filter(o=>o.status==="pending").sort((a,b)=>a.created-b.created);
   $("pending").hidden=!pend.length;
   $("plist").innerHTML=pend.map(o=>pendingCard(o,t)).join("");
   const live=all.filter(o=>["new","prep","ready","out"].includes(o.status)).sort((a,b)=>a.due-b.due);
@@ -1233,13 +1151,13 @@ function render(){
     (subs?`<span class="chip">دعم التوصيل من المحل <b>${Math.round(subs)}</b> ر</span>`:"");
   const doneL=all.filter(o=>o.status==="done").sort((a,b)=>b.updated-a.updated);
   const cxL=all.filter(o=>["cancelled","dismissed"].includes(o.status)).sort((a,b)=>b.updated-a.updated);
-  $("finSum").textContent="المنتهية ("+doneL.length+") · الملغاة ("+cxL.length+")"+(asked.length?" · بانتظار رد العميل ("+asked.length+")":"");
+  $("finSum").textContent="المنتهية ("+doneL.length+") · الملغاة ("+cxL.length+")";
   const finLabel=o=>o.status==="cancelled"?"ملغي":o.status==="dismissed"?"لم تصل رسالته":(o.type==="del"?"وصل":"استُلم");
   const frow=o=>`<div class="frow ${o.status!=="done"?"cx":""}" data-id="${esc(o.id)}">
       <strong class="num">#${esc(o.num)}</strong><span>${esc(o.name||"بدون اسم")}</span><span class="mono">${fmtClock(o.due)}</span>
       <span>${finLabel(o)}</span>${o.total!=null?`<span class="mono">${esc(o.total)} ر</span>`:""}
       ${o.status==="cancelled"&&waNumber(o)&&!blackOf(o)?`<button type="button" class="sm noshow" data-act="noshow">🚫 ما جاء</button>`:""}${giftBtn(o)}<button type="button" class="sm" data-act="${o.status==="done"?"back":"restore"}">${o.status==="done"?"رجوع":"استرجاع"}</button></div>`;
-  $("flist").innerHTML=(asked.length?`<h3 class="fhead">راسلناهم وننتظر ردهم (${asked.length})</h3>${asked.map(o=>`<div class="frow" data-id="${esc(o.id)}"><strong class="num">${esc(o.ref||"")}</strong><span>${esc(o.name||"بدون اسم")}</span><span class="mono">${fmtClock(o.due)}</span><span>راسلناه ${fmtClock(o.remindedAt)}</span>${o.total!=null?`<span class="mono">${esc(o.total)} ر</span>`:""}${pendWa(o,t)?`<a class="sm" href="${esc(pendWa(o,t))}" target="_blank" rel="noopener">💬 راسله مرة ثانية</a>`:""}</div>`).join("")}`:"")+`<h3 class="fhead">المنتهية (${doneL.length})</h3>${doneL.length?doneL.map(frow).join(""):`<div class="empty">لا يوجد</div>`}
+  $("flist").innerHTML=`<h3 class="fhead">المنتهية (${doneL.length})</h3>${doneL.length?doneL.map(frow).join(""):`<div class="empty">لا يوجد</div>`}
     <h3 class="fhead">الملغاة (${cxL.length}) <small>ما تدخل في المبيعات</small></h3>${cxL.length?cxL.map(frow).join(""):`<div class="empty">لا يوجد</div>`}`;
   /* warning sound: once when an order turns late, then every 2 minutes while any order is still late */
   const lateAll=live.filter(o=>isLate(o,t));
@@ -1319,7 +1237,6 @@ document.addEventListener("click",e=>{
     if(a==="paydone"){S.payAsk=null;patch(o,{status:"done",pay:b.dataset.pay});batchCheck("done");}
     else if(a==="go"){patch(o,{status:b.dataset.to});batchCheck(b.dataset.to);}
     else if(a==="back"){const p=o.status==="done"?(o.type==="del"?"out":"ready"):PREV[o.status];if(p)patch(o,{status:p});}
-    else if(a==="remind") patch(o,{reminded:true},"خرج من اللوحة، ويرجع إذا كتبتوا له «تم اعتماد طلبك»"); // the link itself opens WhatsApp
     else if(a==="restore") patch(o,{status:o.status==="dismissed"?"pending":"new"});
     else if(a==="confirm") patch(o,{status:"new",confirm:true},"أُكّد الطلب #"+o.num+" وانتقل للمطبخ");
     else if(a==="kioskpay") patch(o,{status:"new",confirm:true,pay:b.dataset.pay,due:kioskDue(o)},"انتقل الطلب #"+o.num+" للمطبخ");

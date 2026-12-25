@@ -267,10 +267,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  { // ONE-OFF 2026-12-24 (Hassan): these two were contacted, then returned to the screen by hand
-    const r = await pool.query("UPDATE orders SET reminded_at=$1, updated=$1 WHERE ref IN ('MG-QWZ2C','MG-K74KM') AND op_day='2026-12-24' AND status='pending' AND reminded_at IS NULL RETURNING ref", [Date.now()]);
-    console.log("oneoff off the board:", JSON.stringify(r.rows.map(x => x.ref)));
-  }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
