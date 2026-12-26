@@ -267,12 +267,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  { // ONE-OFF READ (removed in the next commit): items for the tray plan, no customer data
-    const q = await pool.query("SELECT op_day::text AS d, num, source, type, status, due, confirmed_at, created, items FROM orders WHERE op_day IN ('2026-12-25','2026-12-26','2026-12-19','2026-12-12') AND status NOT IN ('pending','dismissed','cancelled') ORDER BY op_day DESC, num");
-    const hm = ms => new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16);
-    for (const o of q.rows) console.log(`trays ${o.d.slice(5)} #${o.num} ${o.source}/${o.type}/${o.status} in=${hm(o.confirmed_at || o.created)} due=${hm(o.due)} | ${String(o.items).replace(/\n/g, " ¦ ")}`);
-    console.log("trays end " + q.rows.length);
-  }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
