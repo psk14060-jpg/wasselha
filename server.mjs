@@ -267,6 +267,19 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
+  try { // ONE-OFF READ (removed in the next commit): today's orders against their chats; long digit runs are masked
+    const t = ms => ms == null ? "-" : new Date(Number(ms) + 3 * 3600e3).toISOString().slice(8, 16).replace("T", "/");
+    const c = (v, n) => String(v ?? "").replace(/\d{7,}/g, x => "…" + x.slice(-4)).replace(/\n/g, " ¦ ").slice(0, n);
+    const q = await pool.query("SELECT * FROM orders WHERE op_day IN ('2026-12-27','2026-12-28') ORDER BY op_day, created");
+    for (const o of q.rows) {
+      const ev = (await pool.query("SELECT at, kind, from_status, to_status FROM order_events WHERE order_id=$1 ORDER BY at", [o.id])).rows;
+      console.log(`today D${t(o.due).slice(0, 2)} #${o.num} ${o.ref || "-"} ${o.source}/${o.type}/${o.status} …${String(o.wa_from || o.phone || "").slice(-4)} in=${t(o.created)} ok=${t(o.confirmed_at)} due=${t(o.due)} upd=${t(o.updated)} total=${o.total} fee=${o.delivery_fee} by=${o.entered_by || "-"} rev=${o.needs_review} area=${c(o.area, 60)} | ${c(o.items, 400)} | note: ${c(o.note, 300)} | ev: ${ev.map(e => t(e.at).slice(3) + " " + e.kind + (e.to_status ? ">" + e.to_status : "")).join(", ")}`);
+    }
+    const w = [...new Set(q.rows.map(o => o.wa_from).filter(Boolean))];
+    const ms = await pool.query("SELECT wa_from, at, dir, kind, body, result FROM wa_messages WHERE at > $1 AND wa_from = ANY($2) ORDER BY wa_from, at", [Date.parse("2026-12-26T21:00:00Z"), w]);
+    for (const m of ms.rows) console.log(`tchat …${m.wa_from.slice(-4)} ${t(m.at)} ${m.dir} ${m.kind} [${m.result || ""}] ${c(m.body, 420)}`);
+    console.log("today end " + q.rowCount + " " + ms.rowCount);
+  } catch (e) { console.log("today read failed: " + e.message); }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
