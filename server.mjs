@@ -28,6 +28,7 @@ import { migrateReader, recordCorrection, evalReader, readerVersion } from "./re
 import { isFreeArea, getMenu, siteFee } from "./menu.mjs";
 import { migrateAdMentions, heardFromAd } from "./admention.mjs";
 import { migrateTts, speech } from "./tts.mjs";
+import { startGuard, guardNow, guardLoad, guardFindings } from "./guard.mjs";
 import { migrateLocation, neighbourhoodOf, findPoint, applyLocation } from "./location.mjs";
 import { migrateBlacklist, listBlacklist, markNoShow, recentPings, keyOf } from "./blacklist.mjs";
 import { migrateReports, startWeeklyJob, buildWeek, weekStartOf, customers } from "./reports.mjs";
@@ -742,7 +743,7 @@ const server = http.createServer(async (req, res) => {
           return [k, { nums: g.map(o => o.num), ids: g.map(o => String(o.id)), route: routeUrl(g.map(o => o.dest)) }]; }));
         const batchTips = !from && day === opDayOf(Date.now()) ? await suggestBatches(rows).catch(e => (console.log("batch: " + e.message), [])) : [];
         return send(res, 200, { now: Date.now(), day: from || day, weekLocked: true, orders: rows.map(rowToOrder), batches, batchTips, kitchenModel: kitchenModel(), rw: from ? [] : await listRw(pool, day), supervisorSet: !!process.env.SUPERVISOR_CODE, upcoming: up.rows[0].n, ver: BOARD_VER, costs: sheetState().costs, subsidyActive: sheetState().subsidyActive, screens: seen,
-          blacklist: await listBlacklist(pool), blackPings: recentPings(), reviews: recentReviews(),
+          blacklist: await listBlacklist(pool), blackPings: recentPings(), reviews: recentReviews(), guard: process.env.DEV_ALLOW_LOCAL ? guardNow() : [], // replay first
           alerts: (await pool.query("SELECT * FROM kitchen_alerts WHERE at > $1 ORDER BY at DESC LIMIT 15", [Date.now() - 24 * 3600e3])).rows.map(a => ({
             id: String(a.id), text: a.text, at: Number(a.at), fromDev: a.from_dev, fromName: a.from_name, heard: a.heard || [], ackAt: a.ack_at == null ? null : Number(a.ack_at), ackBy: a.ack_by })),
           settings: { sound: st.rows.length ? st.rows[0].value === true : true } });
@@ -993,6 +994,12 @@ migrate().then(() => {
   startTasteJob(pool);
   if(process.env.GOOGLE_SA_JSON) setTimeout(()=>historicalInventory().then(rows=>console.log("inventory archive: rows="+rows.length+" review="+rows.filter(x=>x.review).length)).catch(()=>console.warn("inventory archive: unavailable")),5000);
   startSheetJob(pool); // shared Google Sheet between the agents
+  // ONE-OFF replay (removed in the next commit): what the guard would have said on the last 14 days, evening by evening
+  (async () => { let n = 0; for (let d = 14; d >= 1; d--) { const end = Date.parse("2026-12-27T03:00:00+03:00") - (d - 1) * 864e5, { messages, orders } = await guardLoad(pool, end - 864e5);
+    const ms = messages.filter(m => Number(m.at) < end), f = guardFindings(ms, orders, end).filter(x => x.kind === "lost"); n += ms.filter(m => m.dir === "out" && /تم\s*(ال)?([اأ]عتماد|تأكيد|تاكيد)/.test(m.body)).length;
+    for (const x of f) console.log(`replay ${new Date(x.at + 3 * 3600e3).toISOString().slice(5, 16)} …${x.wa.slice(-4)} [${x.result}] ${ms.filter(m => m.wa_from === x.wa && m.at <= x.at).slice(-5).map(m => m.dir + ": " + String(m.body).replace(/\d{7,}/g, "#").replace(/\n/g, " ").slice(0, 90)).join(" / ")}`); }
+    console.log("replay end, approvals " + n); })().catch(e => console.log("replay: " + e.message));
+  startGuard(pool).catch(e => console.log("guard: " + e.message));
   startKitchenModel(pool); // measured prep times → «أقرب وقت»
   // every order we price ourselves: total = item lines + delivery (totals.mjs; #13 of 2026-11-15 stood at 16 instead of 26)
   setTimeout(() => fixOpenTotals(pool).then(n => console.log("total-fix: start, fixed " + n)).catch(e => console.log("total-fix: " + e.message)), 15e3);

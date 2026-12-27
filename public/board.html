@@ -972,7 +972,7 @@ async function load(){
     if(j.settings&&j.settings.sound!==S.master){S.master=j.settings.sound;syncSound();}
     if(j.ver&&j.ver!==BOARD_VER)$("updBar").hidden=false;
     S.screens=j.screens||[];
-    S.reviews=j.reviews||[]; S.batches=j.batches||{}; S.batchTips=j.batchTips||[]; if(!j.day||S.dayOff===0)S.rw=j.rw||[]; S.supervisorSet=j.supervisorSet; if(j.kitchenModel)S.kitchenModel=j.kitchenModel;
+    S.reviews=j.reviews||[]; S.guard=j.guard||[]; S.batches=j.batches||{}; S.batchTips=j.batchTips||[]; if(!j.day||S.dayOff===0)S.rw=j.rw||[]; S.supervisorSet=j.supervisorSet; if(j.kitchenModel)S.kitchenModel=j.kitchenModel;
     { const before=new Map((S.alerts||[]).map(a=>[a.id,a])); S.alerts=j.alerts||[];
       /* sender: tell them when the kitchen pressed «تم» */
       S.alerts.forEach(a=>{const b=before.get(a.id);if(b&&!b.ackAt&&a.ackAt&&a.fromDev===DEV.id)toast("✅ المطبخ ضغط «تم» على تنبيهك: "+a.text.slice(0,40));});
@@ -1058,7 +1058,7 @@ function ticket(o,t){
       <div class="acts">
         <button type="button" class="sm" data-act="edit">تعديل</button>
         ${PREV[o.status]?`<button type="button" class="sm" data-act="back">رجوع</button>`:""}
-        ${next&&next[0]==="done"&&S.payAsk===String(o.id)?payAskHtml:next?`<button type="button" class="go ${next[0]==="done"?"done":""}" data-act="go" data-to="${next[0]}">${next[1]}</button>`:""}
+        ${next&&next[0]==="done"&&S.payAsk===String(o.id)?payAskHtml:next?`<button type="button" class="go ${next[0]==="done"?"done":""}" data-act="go" data-to="${next[0]}">${next[0]==="ready"&&S.early===String(o.id)?"موعده "+fmtClock(handoverAt(o))+" · جاهز فعلًا؟":next[1]}</button>`:""}
       </div>
     </div>
   </article>`;
@@ -1172,9 +1172,9 @@ function render(){
   $("batchBar").hidden=!tips.length;
   $("batchBar").innerHTML=tips.map(b=>{const lt=b.late.map((x,i)=>fmtClock(b.arrive[i])+(x>0?` (+${x} د)`:x<0?` (قبل بـ ${-x} د)`:""));
     return `<div class="btip"><span>🛵 مندوب واحد يوصّل ${b.nums.map((n,i)=>"#"+n+(b.areas[i]?" ("+esc(b.areas[i])+")":"")).join(" ثم ")} — يطلع ${fmtClock(b.out)}، يوصل ${lt.join(" و ")}</span><span class="bbtns"><button type="button" class="btn primary sm" data-batch="${esc(b.key)}">دمج</button><button type="button" class="btn ghost sm" data-batchno="${esc(b.key)}">تجاهل</button></span></div>`;}).join("");
-  const rv=S.reviews||[]; $("revBar").hidden=!rv.length;
+  const rv=S.reviews||[],gd=S.guard||[]; $("revBar").hidden=!rv.length&&!gd.length;
   const who=x=>x.phone+(x.name?" ("+x.name+")":""),rvA=rv.filter(x=>!x.edit),rvE=rv.filter(x=>x.edit);
-  $("revBar").textContent=[rvA.length?"⚠ اعتمدتوا محادثة بدون أصناف — ما انضاف طلب. افتحوا المحادثة: "+rvA.map(who).join("، "):"",...rvE.map(x=>"⚠ كتبتوا «تم تعديل الطلب» وما تعدّل شي — "+who(x)+": "+x.edit)].filter(Boolean).join(" · ");
+  $("revBar").textContent=[...gd.map(g=>"⚠ "+g.text),rvA.length?"⚠ اعتمدتوا محادثة بدون أصناف — ما انضاف طلب. افتحوا المحادثة: "+rvA.map(who).join("، "):"",...rvE.map(x=>"⚠ كتبتوا «تم تعديل الطلب» وما تعدّل شي — "+who(x)+": "+x.edit)].filter(Boolean).join(" · ");
   const bp=S.blackPings||[]; $("blBar").hidden=!bp.length;
   $("blBar").textContent=bp.length?"🚫 عميل في القائمة السوداء يراسلكم الآن: "+bp.map(x=>"0"+x.key.slice(3)+(x.name?" ("+x.name+")":"")).join("، ")+" — ما جاء لطلب سابق، اعتذروا منه":"";
   /* kitchen alerts: shown on every screen until «تم»; «تنبيه تنبيه» now and every minute, not on the device that sent it */
@@ -1235,7 +1235,9 @@ document.addEventListener("click",e=>{
     /* Hassan 2026-11-19: closing a direct order with no payment asks how it was paid (kept in S.payAsk so a refresh keeps it) */
     if(a==="go"&&b.dataset.to==="done"&&!isApp(o.source)&&!o.pay){S.payAsk=String(o.id);render();return;}
     if(a==="paydone"){S.payAsk=null;patch(o,{status:"done",pay:b.dataset.pay});batchCheck("done");}
-    else if(a==="go"){patch(o,{status:b.dataset.to});batchCheck(b.dataset.to);}
+    /* 27 Dec #16: due 6:30, «جاهز» pressed at 5:30 and the customer told to come. More than 40 minutes early asks once more */
+    else if(a==="go"&&b.dataset.to==="ready"&&S.early!==String(o.id)&&handoverAt(o)-now()>40*60000){S.early=String(o.id);render();}
+    else if(a==="go"){S.early=null;patch(o,{status:b.dataset.to});batchCheck(b.dataset.to);}
     else if(a==="back"){const p=o.status==="done"?(o.type==="del"?"out":"ready"):PREV[o.status];if(p)patch(o,{status:p});}
     else if(a==="restore") patch(o,{status:o.status==="dismissed"?"pending":"new"});
     else if(a==="confirm") patch(o,{status:"new",confirm:true},"أُكّد الطلب #"+o.num+" وانتقل للمطبخ");

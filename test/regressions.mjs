@@ -928,3 +928,21 @@ import { webReminder, reminderChoice, reminderPicks } from "../webremind.mjs";
   assert.ok(fs.readFileSync(new URL("../wa.mjs", import.meta.url), "utf8").includes("twin.names >= 2"));
   console.log("✓ same items from two customers stay two orders");
 }
+
+// 2026-12-27 the guard: replays the evening #20 swallowed MG-HD9KP, and the clean cases it must stay silent on
+{
+  const { guardFindings } = await import("../guard.mjs");
+  const T = Date.parse("2026-12-27T18:00:00+03:00"), ok = "تم اعتماد طلبك";
+  const msg = (w, dir, body, min, result = "") => ({ wa_from: w, dir, body, at: T - min * 60e3, result });
+  const ord = o => ({ id: 1, num: 20, op_day: "2026-12-27", ref: null, type: "del", status: "prep", phone: "", items: "1 × كب بيتزا 42 قطعة — 65 ريال", note: "", delivery_fee: 0, dest: "1,1", due: T + 18e5, created: T - 20 * 60e3, confirmed_at: T - 17 * 60e3, ...o });
+  const A = "966500000001", B = "966500000002", kinds = (m, o) => guardFindings(m, o, T).map(f => f.kind + ":" + f.wa.slice(-1));
+  assert.deepEqual(kinds([msg(A, "in", "رقم الطلب: MG-HD9KP", 20), msg(A, "out", ok, 17, "same_as_website_order #20"), msg(B, "in", "ابغا بوكس", 16), msg(B, "out", ok, 12)],
+    [ord({ ref: "MG-HD9KP", wa_from: B, note: "طلب الموقع انرسل من رقم ثاني" })]), ["lost:1"]);
+  assert.deepEqual(kinds([msg(A, "out", ok, 17)], [ord({ wa_from: A })]), []);
+  assert.deepEqual(kinds([msg(A, "out", ok, 17)], [ord({ source: "call", phone: "0500000001" })]), []); // typed by hand
+  assert.deepEqual(kinds([msg(A, "out", ok, 1)], []), []); // still being read
+  assert.deepEqual(kinds([msg(A, "out", ok, 17)], [ord({ wa_from: A }), ord({ id: 2, num: 21, wa_from: A })]), ["dup:1"]);
+  assert.deepEqual(kinds([msg(A, "out", "رسوم التوصيل ٢٠ ريال", 18), msg(A, "out", ok, 17)], [ord({ wa_from: A, delivery_fee: 10 })]), ["fee:1"]);
+  assert.deepEqual(kinds([msg(A, "in", "[موقع] 25.4,49.5", 18), msg(A, "out", ok, 17)], [ord({ wa_from: A, dest: null })]), ["pin:1"]);
+  console.log("✓ guard: lost, duplicate, fee and pin");
+}

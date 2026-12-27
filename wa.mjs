@@ -225,7 +225,7 @@ function noteReview(from, phone, name, text) { reviews.set(from, { phone, name, 
 export function recentReviews() { const out = []; for (const [k, v] of reviews) { if (Date.now() - v.at > 3600e3) reviews.delete(k); else out.push(v); } return out; }
 
 // The owner's approval phrase. Only a message from the business containing it turns a chat into a kitchen order.
-const APPROVAL = /تم\s*(ال)?([اأ]عتماد|تأكيد|تاكيد)\s*(ال)?طلب/;
+export const APPROVAL = /تم\s*(ال)?([اأ]عتماد|تأكيد|تاكيد)\s*(ال)?طلب/;
 const APPROVAL_WINDOW = 3 * 3600e3; // how far back a chat is read when it is approved
 const SESSION_GAP = 90 * 60e3;      // a silence this long starts a new conversation
 
