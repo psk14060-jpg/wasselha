@@ -918,3 +918,13 @@ import { webReminder, reminderChoice, reminderPicks } from "../webremind.mjs";
   assert.ok(b.includes('!(o.source==="web"&&(o.status==="pending"||o.status==="dismissed"))') && !b.includes("webReminder") && !b.includes("راسلناهم"));
   console.log("✓ unfinished website orders stay off the board");
 }
+
+// 2026-12-27: two customers, the same box: the second approval opens its own card; the fee the shop wrote is read
+{
+  const { statedFee } = await import("../wa.mjs");
+  const o = b => [{ dir: "out", body: b }];
+  assert.equal(statedFee(o("رسوم التوصيل ٢٠ ريال")), 20); assert.equal(statedFee(o("في توصيل")), null); assert.equal(statedFee(o("الحساب مع التوصيل ٦٥ ريال")), null);
+  assert.equal(statedFee([{ dir: "in", body: "التوصيل 5 ريال" }]), null);
+  assert.ok(fs.readFileSync(new URL("../wa.mjs", import.meta.url), "utf8").includes("twin.names >= 2"));
+  console.log("✓ same items from two customers stay two orders");
+}

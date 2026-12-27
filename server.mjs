@@ -267,19 +267,6 @@ async function migrate() {
       kind TEXT NOT NULL, from_status TEXT, to_status TEXT, due BIGINT, items TEXT,
       open_new INT, open_prep INT, open_ready INT)`);
   await pool.query("CREATE INDEX IF NOT EXISTS order_events_day ON order_events (op_day, at)");
-  try { // ONE-OFF READ (removed in the next commit): today's orders against their chats; long digit runs are masked
-    const t = ms => ms == null ? "-" : new Date(Number(ms) + 3 * 3600e3).toISOString().slice(8, 16).replace("T", "/");
-    const c = (v, n) => String(v ?? "").replace(/\d{7,}/g, x => "…" + x.slice(-4)).replace(/\n/g, " ¦ ").slice(0, n);
-    const q = await pool.query("SELECT * FROM orders WHERE op_day IN ('2026-12-27','2026-12-28') ORDER BY op_day, created");
-    for (const o of q.rows) {
-      const ev = (await pool.query("SELECT at, kind, from_status, to_status FROM order_events WHERE order_id=$1 ORDER BY at", [o.id])).rows;
-      console.log(`today D${t(o.due).slice(0, 2)} #${o.num} ${o.ref || "-"} ${o.source}/${o.type}/${o.status} …${String(o.wa_from || o.phone || "").slice(-4)} in=${t(o.created)} ok=${t(o.confirmed_at)} due=${t(o.due)} upd=${t(o.updated)} total=${o.total} fee=${o.delivery_fee} by=${o.entered_by || "-"} rev=${o.needs_review} area=${c(o.area, 60)} | ${c(o.items, 400)} | note: ${c(o.note, 300)} | ev: ${ev.map(e => t(e.at).slice(3) + " " + e.kind + (e.to_status ? ">" + e.to_status : "")).join(", ")}`);
-    }
-    const w = [...new Set(q.rows.map(o => o.wa_from).filter(Boolean))];
-    const ms = await pool.query("SELECT wa_from, at, dir, kind, body, result FROM wa_messages WHERE at > $1 AND wa_from = ANY($2) ORDER BY wa_from, at", [Date.parse("2026-12-26T21:00:00Z"), w]);
-    for (const m of ms.rows) console.log(`tchat …${m.wa_from.slice(-4)} ${t(m.at)} ${m.dir} ${m.kind} [${m.result || ""}] ${c(m.body, 420)}`);
-    console.log("today end " + q.rowCount + " " + ms.rowCount);
-  } catch (e) { console.log("today read failed: " + e.message); }
   await pool.query(`
     CREATE OR REPLACE FUNCTION log_order_event() RETURNS trigger AS $f$
     DECLARE n INT; pr INT; rd INT; ms BIGINT := (extract(epoch from clock_timestamp())*1000)::bigint;
@@ -965,6 +952,36 @@ const server = http.createServer(async (req, res) => {
 
 migrate().then(() => {
   server.listen(PORT, () => console.log(`minigeesh-orders listening on ${PORT}`));
+  // 2026-12-27 once: #20 held two customers' orders (MG-HD9KP and the chat …0107); split them, and put the pins on MG-VPU6D and MG-RQ73E
+  (async () => {
+    if ((await pool.query("INSERT INTO board_settings (key, value) VALUES ('fix_1227_split', 'true') ON CONFLICT (key) DO NOTHING RETURNING key")).rowCount) {
+      const t = ms => ms == null ? "-" : new Date(Number(ms) + 3 * 3600e3).toISOString().slice(11, 16), c = v => String(v ?? "").replace(/\d{7,}/g, x => "…" + x.slice(-4)).replace(/\n/g, " ¦ ").slice(0, 200);
+      const pinOf = async (w, from) => { for (const r of (await pool.query("SELECT body FROM wa_messages WHERE wa_from=$1 AND dir='in' AND at > $2 ORDER BY at DESC", [w, from])).rows) { const p = await findPoint(r.body).catch(() => null); if (p) return p; } return null; };
+      const b = (await pool.query("SELECT * FROM orders WHERE ref='MG-HD9KP' AND note LIKE '%انرسل من رقم ثاني%'")).rows[0];
+      const first = b && (await pool.query("SELECT wa_from, at FROM wa_messages WHERE dir='in' AND body LIKE '%MG-HD9KP%' AND wa_from<>$1 ORDER BY at LIMIT 1", [b.wa_from])).rows[0];
+      if (b && first) {
+        for (const m of (await pool.query("SELECT * FROM wa_messages WHERE wa_from=$1 AND at > $2 ORDER BY at", [first.wa_from, Number(first.at) - 3600e3])).rows) console.log(`fix1227 chat …${first.wa_from.slice(-4)} ${t(m.at)} ${m.dir} ${m.kind} [${m.result || ""}] ${c(m.body)}`);
+        const pin = await pinOf(first.wa_from, Number(first.at) - 60e3);
+        await pool.query("UPDATE orders SET ref=NULL, raw=NULL, source='wa', name='', due=$2, note=$3, updated=$4 WHERE id=$1", [b.id, Date.parse("2026-12-27T18:30:00+03:00"), `الدفع شبكة · 📍 الموقع: https://www.google.com/maps?q=${b.dest}`, Date.now()]);
+        const a = await insertOrder({ ref: "MG-HD9KP", source: "web", type: "del", status: "new", name: b.name, phone: "0" + first.wa_from.slice(-9), area: "", items: b.items, total: Number(b.items.match(/— (\d+)/)?.[1] || 65), deliveryFee: null,
+          note: `⚠ انخلط مع #${b.num} في اللوحة — تأكدوا: هل وصل هذا العميل؟`, due: Number(b.due), raw: b.raw, waFrom: first.wa_from, rawText: null, needsReview: false });
+        if (pin) await applyLocation(pool, a.id, pin, console.log);
+        console.log(`fix1227 split: #${b.num} stays with …${b.wa_from.slice(-4)}, MG-HD9KP is #${a.num} …${first.wa_from.slice(-4)} pin=${!!pin}`);
+      } else console.log("fix1227 split: nothing to split");
+      for (const ref of ["MG-VPU6D", "MG-RQ73E"]) {
+        const o = (await pool.query("SELECT * FROM orders WHERE ref=$1", [ref])).rows[0], pin = o && o.wa_from && !o.dest && await pinOf(o.wa_from, Number(o.created) - 60e3);
+        if (!pin) { console.log(`fix1227 ${ref}: no change`); continue; }
+        await applyLocation(pool, o.id, pin, console.log);
+        await pool.query("UPDATE orders SET delivery_fee=$2, total=$3, area=$4 WHERE id=$1", [o.id, o.delivery_fee, o.total, o.area]); // the fee and area Suleiman set stay
+        console.log(`fix1227 ${ref}: pin added to #${o.num}`);
+      }
+      for (const o of (await pool.query("SELECT op_day::text AS d, num, ref, status, total, wa_from FROM orders WHERE note LIKE '%انرسل من رقم ثاني%' ORDER BY id")).rows) {
+        const s = (await pool.query("SELECT wa_from FROM wa_messages WHERE dir='in' AND wa_from<>$1 AND body LIKE '%' || $2 || '%' LIMIT 1", [o.wa_from || "", o.ref || "—"])).rows[0];
+        const n = s ? (await pool.query("SELECT count(DISTINCT name)::int AS n FROM orders WHERE source='web' AND wa_from=$1", [s.wa_from])).rows[0].n : null;
+        console.log(`fix1227 past link ${o.d} #${o.num} ${o.ref} ${o.status} ${o.total} chat …${String(o.wa_from).slice(-4)} sender ${s ? "…" + s.wa_from.slice(-4) + " other names " + n : "unknown"}`);
+      }
+    }
+  })().catch(e => console.log("fix1227 failed: " + e.message));
   // 2026-12-01 once: «المبيعات اليومية» of 26 and 27 Nov rewritten after the unread-price fix (#16 «38يال», #17 «_20»)
   setTimeout(async () => {
     try {

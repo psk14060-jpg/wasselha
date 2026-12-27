@@ -365,6 +365,25 @@ export async function lastKnownPoint(pool, waFrom, exceptId) {
   return null;
 }
 
+// the delivery fee the shop wrote to the customer («رسوم التوصيل ٢٠ ريال»): what the customer agreed to wins over the computed one
+export function statedFee(rows) {
+  for (const r of rows.slice().reverse()) {
+    if (r.dir !== "out") continue;
+    const t = String(r.body).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+    if (/(?:مع|شامل|ومع)\s+التوصيل/.test(t)) continue; // that figure is the whole bill
+    const m = t.match(/(?:رسوم\s+)?التوصيل\s*:?\s*(?:ب\s*)?(\d{1,2})\s*(?:ريال|ر(?:\s|$))/);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+async function setFee(pool, id, fee, log) {
+  const o = (await pool.query("SELECT num, total, delivery_fee, area FROM orders WHERE id=$1", [id])).rows[0];
+  if (!o || (o.delivery_fee != null && Number(o.delivery_fee) === fee)) return;
+  const area = `${String(o.area || "").replace(/\s*\((?:توصيل|خارج)[^)]*\)/g, "").trim()} (${fee ? `توصيل ${fee} ر` : "توصيل مجاني"})`.trim().slice(0, 80);
+  await pool.query("UPDATE orders SET delivery_fee=$2, total=$3, area=$4 WHERE id=$1", [id, fee, o.total == null ? null : Number(o.total) - (Number(o.delivery_fee) || 0) + fee, area]);
+  log(`wa: fee on #${o.num} set to ${fee} as told to the customer`);
+}
+
 async function approveFromConversation(m, phone, ctx, apiKey) {
   const { pool, insertOrder, log } = ctx;
   const now = Date.now();
@@ -417,6 +436,17 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
       if (c.unclear) await pool.query("UPDATE orders SET note=LEFT('⚠ العميل غيّر اختياره للإضافة، راجع المحادثة · ' || COALESCE(note,''), 300) WHERE id=$1", [o.id]);
       if (c.reply != null) { pendingWeb.answered = ins[c.reply].id; pendingWeb.pickup = !!c.pickup; }
       if (!c.pickup && o.type === "del") await locationFromChat(pool, o.id, ins, log); // a pin sent before the approval
+    }
+    // 2026-12-27 #9 and #21: the customer sent the pin after the website message and before the approval; it never reached the card
+    if (!rem) {
+      const d = (await pool.query("SELECT type FROM orders WHERE id=$1", [pendingWeb.id])).rows[0];
+      if (d && d.type === "del") {
+        const chat = (await pool.query("SELECT body, dir, at FROM wa_messages WHERE wa_from=$1 AND at > $2 AND at <= $3 ORDER BY at, id", [m.from, now - APPROVAL_WINDOW, m.ts + 1000])).rows;
+        const from = chat.map(r => r.dir !== "out" && nn && nn.ref && r.body.toUpperCase().includes(nn.ref)).lastIndexOf(true) + 1;
+        await locationFromChat(pool, pendingWeb.id, chat.slice(from).filter(r => r.dir === "in"), log);
+        const fee = statedFee(chat.slice(from));
+        if (fee != null) await setFee(pool, pendingWeb.id, fee, log);
+      }
     }
     // 2026-12-22 #3: sent as pickup with the note «اريده توصيل» (and said so in the chat); the card stayed pickup
     const f = (await pool.query("SELECT type, note FROM orders WHERE id=$1", [pendingWeb.id])).rows[0];
@@ -531,14 +561,19 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
   // MG-6SYX2 and MG-R2NTM for two different customers); the shop then approves in the customer's own chat. A website order
   // approved in the last 15 minutes, sent from another number, with the same items, is this customer's order: link the chat
   // to it (number, location) instead of opening a second card.
+  // 2026-12-27 #20: two different customers asked for the same box within minutes and the second one swallowed the first one's order.
+  // Only a number that sent website orders under two different names in the last day is such a sender; otherwise both cards stay.
+  let sameItems = "";
   {
     const norm3 = x => String(x).replace(/\s*—.*$/, "").replace(/\s+/g, " ").trim();
     const mine = built.items.split("\n").map(norm3).sort().join("|");
     const cands = (await pool.query(
-      `SELECT id, num, items, type FROM orders WHERE source='web' AND status IN ('new','prep','ready','out') AND confirmed_at > $1
+      `SELECT id, num, items, type, (SELECT count(DISTINCT x.name) FROM orders x WHERE x.source='web' AND x.wa_from=orders.wa_from AND x.created > $1::bigint - 86400000)::int AS names
+         FROM orders WHERE source='web' AND status IN ('new','prep','ready','out') AND confirmed_at > $1::bigint
          AND wa_from IS DISTINCT FROM $2 ORDER BY confirmed_at DESC LIMIT 5`, [now - 15 * 60e3, m.from])).rows;
     const twin = cands.find(c => String(c.items).split("\n").map(norm3).sort().join("|") === mine);
-    if (twin) {
+    if (twin && twin.names < 2) sameItems = `نفس أصناف طلب الموقع #${twin.num} من رقم ثاني`;
+    if (twin && twin.names >= 2) {
       await pool.query(`UPDATE orders SET wa_from=$2, phone=$3, note=TRIM(BOTH ' ·' FROM COALESCE(note,'') || ' · رقم العميل من محادثته (طلب الموقع انرسل من رقم ثاني)'), updated=$4 WHERE id=$1`,
         [twin.id, m.from, phone || "", now]);
       if (twin.type === "del") await locationFromChat(pool, twin.id, customerRows, log, { wantDelivery: true, waFrom: m.from });
@@ -566,7 +601,7 @@ async function approveFromConversation(m, phone, ctx, apiKey) {
   const quoteWarn = quoted && built.total != null && Math.abs(quoted - built.total) >= 1 && Math.abs(quoted - sub.pay) >= 1
     ? `⚠ المحل قال للعميل ${quoted} ريال والنظام حسب ${sub.amount ? sub.pay + " (بعد دعم التوصيل " + sub.amount + ")" : built.total} — راجع الأصناف` : "";
   const photoNote = customerRows.some(r => /^\[صورة\]/.test(r.body)) ? "📷 العميل أرسل صورة — راجعها في المحادثة" : "";
-  const baseNote = [quoteWarn, photoNote, missing.length ? "⚠ ناقص: " + missing.join("، ") : "", p.note, p.unclear].filter(Boolean);
+  const baseNote = [quoteWarn, photoNote, missing.length ? "⚠ ناقص: " + missing.join("، ") : "", sameItems, p.note, p.unclear].filter(Boolean);
 
   // approved again before the kitchen finished: it is a change to that order, not a new one
   if (prev && p.is_change && ["new", "prep"].includes(prev.status) && ["wa", "web"].includes(prev.source)) {
