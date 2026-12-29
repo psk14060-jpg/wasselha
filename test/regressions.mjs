@@ -946,3 +946,15 @@ import { webReminder, reminderChoice, reminderPicks } from "../webremind.mjs";
   assert.deepEqual(kinds([msg(A, "in", "[موقع] 25.4,49.5", 18), msg(A, "out", ok, 17)], [ord({ wa_from: A, dest: null })]), ["pin:1"]);
   console.log("✓ guard: lost, duplicate, fee and pin");
 }
+
+// 2026-12-29 /tv2: yesterday until the shop opens, the running total, and never customer data
+{
+  const { showDay, curveOf, guardForTv } = await import("../livetv.mjs");
+  const at = s => Date.parse(s + "+03:00");
+  assert.deepEqual(showDay(at("2026-12-29T13:40:00")), { today: "2026-12-29", closed: true, day: "2026-12-28" });
+  assert.deepEqual(showDay(at("2026-12-29T15:00:00")), { today: "2026-12-29", closed: false, day: "2026-12-29" });
+  assert.deepEqual(showDay(at("2026-12-30T00:40:00")), { today: "2026-12-29", closed: false, day: "2026-12-29" });
+  assert.deepEqual(curveOf([{ created: at("2026-12-28T20:00:00"), total: 50, delivery_fee: 10 }, { created: at("2026-12-29T16:00:00"), total: 65 }], [{ at: at("2026-12-29T17:00:00"), amount: 20 }], "2026-12-29"), [[0, 40], [600, 105], [660, 85]]);
+  assert.ok(!/\d{7}|سارة/.test(JSON.stringify(guardForTv([{ kind: "lost", text: "اعتمدتوا طلب 0500000001 (سارة)" }]))));
+  console.log("✓ live screen: day shown, running total, no customer data");
+}

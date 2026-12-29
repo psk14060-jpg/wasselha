@@ -12,6 +12,7 @@ fs.writeFileSync("public/board.html",
   withLogo(fs.readFileSync("src/board.template.html", "utf8")).replace("{{STYLE}}", () => style).replace("{{PARSER}}", () => parser).replace("{{SUBSIDY}}", () => subsidy).replace("{{CAPACITY}}", () => capacity).replace("{{ITEMLINES}}", () => itemlines));
 fs.writeFileSync("public/login.html", withLogo(fs.readFileSync("src/login.template.html", "utf8")));
 fs.writeFileSync("public/tv.html", withLogo(fs.readFileSync("src/tv.template.html", "utf8")));
+fs.writeFileSync("public/tv2.html", withLogo(fs.readFileSync("src/tv2.template.html", "utf8")));
 fs.writeFileSync("public/admin.html", withLogo(fs.readFileSync("src/admin.template.html", "utf8")));
 fs.writeFileSync("public/admin2.html", withLogo(fs.readFileSync("src/admin2.template.html", "utf8"))); // «إدارة مينيقيش» للجوال، معاينة (Hassan 2026-12-04)
 fs.writeFileSync("public/kiosk.html", withLogo(fs.readFileSync("src/kiosk.template.html", "utf8"))); // «شاشة العميل» (Hassan 2026-11-26)

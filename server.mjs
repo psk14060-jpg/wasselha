@@ -28,6 +28,7 @@ import { migrateReader, recordCorrection, evalReader, readerVersion } from "./re
 import { isFreeArea, getMenu, siteFee } from "./menu.mjs";
 import { migrateAdMentions, heardFromAd } from "./admention.mjs";
 import { migrateTts, speech } from "./tts.mjs";
+import { liveTv } from "./livetv.mjs";
 import { startGuard, guardNow } from "./guard.mjs";
 import { migrateLocation, neighbourhoodOf, findPoint, applyLocation } from "./location.mjs";
 import { migrateBlacklist, listBlacklist, markNoShow, recentPings, keyOf } from "./blacklist.mjs";
@@ -595,7 +596,7 @@ const server = http.createServer(async (req, res) => {
       try { return send(res, 200, range === "week" || range === "month" ? await rangeView(pool, range, String(url.searchParams.get("d") || ""), await appsRows(pool)) : await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows(pool))); }
       catch (e) { console.log("dayview: " + e.message); return send(res, 500, { error: "ما قدرت أجيب اليوم" }); }
     }
-    if (p === "/tv" && req.method === "GET") {
+    if ((p === "/tv" || p === "/tv2") && req.method === "GET") {
       // /tv: the page itself holds no numbers; it asks for Hassan's code when the device has no TV session (tvAuthed)
       res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", p.slice(1) + ".html")));
     }
@@ -607,6 +608,10 @@ const server = http.createServer(async (req, res) => {
       if (fails && Date.now() - fails.t < 15 * 60e3 && fails.n >= 10) return send(res, 429, { error: "محاولات كثيرة، جرّب بعد شوي" });
       if (!codeOk(kind, req.headers["x-dash-code"])) { limited(bk, 10, 15 * 60e3); console.log(`dash: wrong ${kind} code`); return send(res, 403, { error: "الرمز غير صحيح" }); } // only wrong codes count
       return send(res, 200, kind === "admin" ? await adminData(pool) : await tvData(pool));
+    }
+    if (p === "/api/dash/live" && req.method === "GET") { // /tv2, same TV session as /tv
+      if (!tvAuthed(req)) return send(res, 401, { error: "auth" });
+      return send(res, 200, { ...await liveTv(pool), now: Date.now() });
     }
     if (p === "/api/tv/login" && req.method === "POST") {
       if (limited("tvlogin:" + clientIp(req), 10, 15 * 60e3)) return send(res, 429, { error: "محاولات كثيرة، جرّب بعد شوي" });
@@ -965,6 +970,8 @@ migrate().then(() => {
   if(process.env.GOOGLE_SA_JSON) setTimeout(()=>historicalInventory().then(rows=>console.log("inventory archive: rows="+rows.length+" review="+rows.filter(x=>x.review).length)).catch(()=>console.warn("inventory archive: unavailable")),5000);
   startSheetJob(pool); // shared Google Sheet between the agents
   startGuard(pool).catch(e => console.log("guard: " + e.message));
+  // /tv2: at every start its figures are checked against themselves in the log (big number = end of the line)
+  setTimeout(() => liveTv(pool).then(v => console.log(`livetv: ${v.day}${v.closed ? " (closed)" : ""} sales ${v.sales} line ${v.curve.at(-1)?.[1] ?? 0} orders ${v.orders} · last week ${v.last?.sales} of ${v.last?.full}, line ${v.lastCurve.at(-1)?.[1] ?? 0} · late ${v.late.length} guard ${v.guard.length}`)).catch(e => console.log("livetv: " + e.message)), 8e3);
   startKitchenModel(pool); // measured prep times → «أقرب وقت»
   // every order we price ourselves: total = item lines + delivery (totals.mjs; #13 of 2026-11-15 stood at 16 instead of 26)
   setTimeout(() => fixOpenTotals(pool).then(n => console.log("total-fix: start, fixed " + n)).catch(e => console.log("total-fix: " + e.message)), 15e3);

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>مينيقيش · الشاشة المباشرة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Lalezar&display=swap">
+<style>
+/* the live screen: 1280×720 scaled to the TV, read from across the room. Dark olive so the orange «today» is the one bright thing. */
+:root{--bg:#14180c;--card:#1e2413;--card2:#272e19;--line:#363f24;--ink:#f6f1e1;--muted:#b0b498;--today:#f58a33;--last:#9aa07f;--good:#8ecb7b;--bad:#ff8a75;--bad-bg:#4a1c14;
+  --f:"IBM Plex Sans Arabic",system-ui,sans-serif;--d:"Lalezar","IBM Plex Sans Arabic",sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}body{color:var(--ink);font-family:var(--f);font-variant-numeric:tabular-nums}
+.n{direction:ltr;unicode-bidi:isolate;display:inline-block}
+#stage{width:1280px;height:720px;padding:16px 20px;display:grid;grid-template-rows:48px 322px 1fr 62px;gap:12px;transform-origin:top right;position:absolute;top:0;right:0}
+header{display:flex;align-items:center;gap:14px}
+header img{height:46px;background:#fff;border-radius:10px;padding:3px 7px}
+header .day{font-size:21px;font-weight:600}
+header .live{display:flex;align-items:center;gap:8px;font-size:16px;color:var(--muted)}
+header .live i{width:11px;height:11px;border-radius:50%;background:var(--good)}header .live.off{color:var(--bad)}header .live.off i{background:var(--bad)}
+header .clock{margin-right:auto;font-size:36px;font-weight:700;line-height:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 18px;min-width:0;min-height:0}
+h2{margin:0;font-size:17px;font-weight:600;color:var(--muted)}
+.top{display:grid;grid-template-columns:470px 1fr;gap:12px;min-height:0}
+.hero{display:grid;grid-template-rows:auto auto auto 1fr}
+.hero .v{font-size:92px;font-weight:700;line-height:1.08;letter-spacing:-2px}.hero .v small{font-size:24px;font-weight:500;color:var(--muted);letter-spacing:0;margin-inline-start:10px}
+.vs{display:flex;align-items:center;gap:12px;font-size:19px;min-height:42px}
+.vs b{white-space:nowrap;font-size:25px;font-weight:700;padding:1px 12px;border-radius:10px;background:var(--card2)}.vs.up b{color:var(--good)}.vs.down b{color:var(--bad)}
+.kp{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;align-self:end;border-top:1px solid var(--line);padding-top:10px}
+.kp div span{display:block;font-size:15px;color:var(--muted)}.kp div b{font-size:29px;font-weight:700;line-height:1.25}.kp div.warn b{color:var(--bad)}
+.chart{display:grid;grid-template-rows:auto 1fr}
+.chart .hd{display:flex;align-items:center;gap:20px}.chart .hd h2{margin-inline-end:auto}
+.lg{display:flex;align-items:center;gap:8px;font-size:16px}.lg i{width:26px;height:0;border-top:4px solid var(--today)}.lg.l i{border-top:3px dashed var(--last)}
+#svg{width:100%;height:100%;display:block;direction:ltr}#svg text{font-family:var(--f);font-size:15px;fill:var(--muted)}#svg .e{font-size:19px;font-weight:700}
+.mid{display:grid;grid-template-columns:1.15fr 1.1fr 1fr 1fr;gap:12px;min-height:0}
+.al{display:flex;flex-direction:column}.al.bad{background:var(--bad-bg);border-color:var(--bad)}.al.bad h2{color:var(--ink)}
+.al .big{font-family:var(--d);font-size:38px;line-height:1.15;margin-top:6px;color:var(--good)}.al.bad .big{color:var(--bad)}
+.al ul{margin:6px 0 0;padding:0;list-style:none;font-size:18px;line-height:1.55}.al li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bars{display:grid;gap:7px;margin-top:9px}.bars div{display:grid;grid-template-columns:1fr auto;font-size:17px;line-height:1.3;gap:0 8px}
+.bars span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bars b{font-weight:700}.bars i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--card2);display:block;overflow:hidden}.bars i u{display:block;height:100%;border-radius:3px;background:var(--last)}
+.wk .row{margin-top:8px}.wk .row>span{font-size:16px;color:var(--muted)}.wk .row b{font-size:36px;line-height:1.15;display:block}.wk .row small{font-size:16px;font-weight:600}
+.wk small.up{color:var(--good)}.wk small.down{color:var(--bad)}.wk .note{font-size:14px;color:var(--muted);margin-top:8px}
+.tick{display:flex;align-items:center;gap:10px;overflow:hidden}.tick h2{flex:none}
+.o{flex:none;display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 13px;font-size:17px;white-space:nowrap}.o b{font-weight:700}.o span{color:var(--muted);font-size:15px}
+.o.new{border-color:var(--today);animation:in .7s ease-out}@keyframes in{from{transform:translateX(60px);opacity:0}}
+.empty{color:var(--muted);font-size:18px;margin-top:10px}
+@media (prefers-reduced-motion:reduce){.o.new{animation:none}}
+#lock{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:#5c6e30}#lock[hidden]{display:none}
+#lock form{background:#fff;color:#2b3315;border-radius:22px;padding:34px 38px;width:min(420px,90vw);text-align:center}#lock img{height:56px}#lock h1{margin:8px 0 6px;font-size:24px}#lock p{margin:0 0 18px;color:#6b705c}
+#lock input{width:100%;font-size:28px;letter-spacing:8px;text-align:center;padding:12px;border:2px solid #d9dccb;border-radius:14px;direction:ltr}#lock button{margin-top:14px;width:100%;font:700 20px var(--f);padding:12px;border:0;border-radius:14px;background:#a84a08;color:#fff;cursor:pointer}#lock .err{color:#b3261e;min-height:22px;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="lock" hidden><form id="lockForm" autocomplete="off"><img src="{{LOGO}}" alt="مينيقيش"><h1>الشاشة المباشرة</h1><p>اكتب رمزك مرة وحدة على هذا الجهاز</p>
+  <input type="password" id="lockCode" inputmode="numeric" aria-label="الرمز"><button type="submit">افتح</button><div class="err" id="lockErr"></div></form></div>
+<main id="stage">
+  <header><img src="{{LOGO}}" alt="مينيقيش"><span class="day" id="day"></span><span class="live" id="live"><i></i><span id="liveT">يتصل…</span></span><span class="clock n" id="clock"></span></header>
+  <section class="top">
+    <div class="card hero"><h2 id="heroT">مبيعات اليوم المباشرة</h2><div class="v"><span class="n" id="sales">—</span><small>ريال</small></div><div class="vs" id="vs"></div>
+      <div class="kp"><div><span>الطلبات</span><b class="n" id="orders">—</b></div><div><span>متوسط الطلب</span><b class="n" id="avg">—</b></div><div><span>متوسط التحضير</span><b id="prep">—</b></div><div id="sinceBox"><span id="sinceT">آخر طلب قبل</span><b id="since">—</b></div></div></div>
+    <div class="card chart"><div class="hd"><h2>المبيعات تتجمّع خلال اليوم (ريال)</h2><span class="lg"><i></i><span id="lgA">اليوم</span></span><span class="lg l"><i></i><span id="lgB"></span></span></div><svg id="svg" role="img" aria-label="المبيعات المتجمعة مقارنة بنفس اليوم من الأسبوع الماضي"></svg></div>
+  </section>
+  <section class="mid">
+    <div class="card al" id="al"><h2>التنبيهات</h2><div class="big" id="alT"></div><ul id="alL"></ul></div>
+    <div class="card"><h2>الأكثر طلبًا (بوكس)</h2><div class="bars" id="topL"></div></div>
+    <div class="card"><h2>من وين جت (ريال)</h2><div class="bars" id="chL"></div></div>
+    <div class="card wk"><h2 id="wkT">هذا الأسبوع</h2><div id="wk"></div></div>
+  </section>
+  <section class="tick" id="tick"></section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),LOC="ar-SA-u-nu-latn-ca-gregory",TZ="Asia/Riyadh";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"),f=n=>n==null?"—":Math.round(n).toLocaleString("en-US"),N=s=>`<span class="n">${s}</span>`;
+let x=null,okAt=0,skew=0,seen=null;
+const now=()=>Date.now()+skew;
+function fit(){const z=Math.min(innerWidth/1280,innerHeight/720),s=$("stage");s.style.transform=`scale(${z})`;s.style.right=(innerWidth-1280*z)/2+"px";s.style.top=(innerHeight-720*z)/2+"px";}
+addEventListener("resize",fit);fit();
+const ago=m=>m<1?"الآن":m<60?`${m} د`:m<1440?`${Math.floor(m/60)} س ${m%60?m%60+" د":""}`:"أكثر من يوم";
+function tick(){
+  $("clock").textContent=new Date(now()).toLocaleTimeString(LOC,{hour:"numeric",minute:"2-digit",timeZone:TZ});
+  if(!x)return;
+  const old=Date.now()-okAt>60e3;$("live").classList.toggle("off",old);
+  $("liveT").textContent=old?`انقطع التحديث من ${ago(Math.floor((Date.now()-okAt)/60e3))}`:x.closed?`المحل يفتح ${x.openHour-12}:00 م${x.open?` · ${x.open} حجز لليوم`:""}`:"مباشر";
+  const m=x.lastOrderAt?Math.floor((now()-x.lastOrderAt)/60e3):null,h=Number(new Date(now()).toLocaleString("en-US",{hour:"numeric",hourCycle:"h23",timeZone:TZ}));
+  $("since").textContent=m==null?"—":ago(m);$("sinceBox").classList.toggle("warn",!x.closed&&m!=null&&m>=45&&h>=16&&h<21);
+}
+function draw(){
+  const s=$("svg"),W=s.clientWidth||700,H=s.clientHeight||250,l=8,r=92,t=22,b=28,A=540,B=1140; /* 15:00 → 01:00, minutes from 06:00 */
+  const X=m=>l+(W-l-r)*(Math.min(B,Math.max(A,m))-A)/(B-A),max=Math.max(100,...x.curve.map(p=>p[1]),...x.lastCurve.map(p=>p[1]));
+  const st=[50,100,200,250,500,1000,2000,2500,5000,10000,20000].find(k=>max/k<=4)||50000,top=Math.ceil(max/st)*st,Y=v=>t+(H-t-b)*(1-Math.max(0,v)/top);
+  let o="";for(let v=0;v<=top;v+=st)o+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#363f24"/>${v?`<text x="${l+2}" y="${Y(v)-5}">${f(v)}</text>`:""}`;
+  for(let h=16;h<=24;h+=2)o+=`<text x="${X((h-6)*60)}" y="${H-7}" text-anchor="middle">${h===24?12:h-12}</text>`;
+  const path=(c,end)=>{if(!c.length)return"";let v=0,d=`M${X(A)} `;for(const p of c)if(p[0]<=A)v=p[1];d+=Y(v);for(const p of c)if(p[0]>A){d+=` H${X(p[0])} V${Y(p[1])}`;v=p[1];}return d+` H${X(end)}`;};
+  const end=x.nowMin==null?B:Math.min(B,Math.max(A,x.nowMin)),lv=x.lastCurve.length?x.lastCurve[x.lastCurve.length-1][1]:null,tv=x.curve.length?x.curve[x.curve.length-1][1]:0;
+  o+=`<path d="${path(x.lastCurve,B)}" fill="none" stroke="#9aa07f" stroke-width="2.5" stroke-dasharray="7 6"/>`;
+  if(x.curve.length)o+=`<path d="${path(x.curve,end)}" fill="none" stroke="#f58a33" stroke-width="4" stroke-linejoin="round"/>`;
+  if(lv!=null){let ly=Y(lv);if(end>=B-60&&Math.abs(ly-Y(tv))<22)ly=Y(tv)+(lv>tv?-22:22);o+=`<text class="e" x="${W-r+10}" y="${ly+6}">${f(lv)}</text>`;}
+  if(x.curve.length||!x.closed)o+=`<circle cx="${X(end)}" cy="${Y(tv)}" r="7" fill="#f58a33" stroke="#1e2413" stroke-width="3"/><text class="e" style="fill:#f58a33" x="${X(end)+(end>=B-60?W-r+10-X(end):12)}" y="${Y(tv)+(end>=B-60?6:-12)}">${f(tv)}</text>`;
+  s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.innerHTML=o;
+}
+const bars=(l,k,u)=>{const m=Math.max(1,...l.map(a=>a[k]));return l.length?l.map(a=>`<div><span>${esc(a.name)}</span><b class="n">${f(a[k])}</b><i><u style="width:${Math.max(0,100*a[k]/m)}%"></u></i></div>`).join(""):`<p class="empty">${u}</p>`;};
+const pct=(a,b)=>b>0?Math.round(100*(a-b)/b):null;
+function render(){
+  const dn=new Date(x.day+"T12:00:00Z").toLocaleDateString(LOC,{weekday:"long",timeZone:"UTC"}),w=x.closed?"أمس":"اليوم";
+  $("day").textContent=new Date(x.today+"T12:00:00Z").toLocaleDateString(LOC,{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"});
+  $("heroT").textContent=x.closed?`مبيعات أمس ${dn} كاملة`:"مبيعات اليوم المباشرة";$("lgA").textContent=x.closed?`أمس ${dn}`:"اليوم";$("lgB").textContent=`${dn} الماضي`;
+  $("sales").textContent=f(x.sales);$("orders").textContent=f(x.orders);$("avg").textContent=x.avg?f(x.avg):"—";$("prep").textContent=x.prep==null?"—":x.prep+" د";$("sinceT").textContent="آخر طلب قبل";
+  const p=x.last&&pct(x.sales,x.last.sales),d=x.last?x.sales-x.last.sales:0,v=$("vs");
+  v.className="vs"+(p==null||!p?"":p>0?" up":" down");
+  v.innerHTML=!x.last?"":p==null?`<span>${dn} الماضي ما كان فيه بيع إلى هذي الساعة</span>`:p===0?`<b>${N("0%")}</b><span>نفس ${dn} الماضي${x.closed?"":" لنفس الساعة"}</span>`:`<b class="n">${p>0?"▲":"▼"} ${Math.abs(p)}%</b><span>${d>0?"أعلى":"أقل"} من ${dn} الماضي${x.closed?"":" لنفس الساعة"} بـ ${N(f(Math.abs(d)))}</span>`;
+  const al=[...x.guard.map(esc),...x.late.map(o=>`#${esc(o.num)} ${o.out?"جاهز وما طلع":"متأخر"} من ${ago(o.min)}`)];
+  $("al").classList.toggle("bad",al.length>0);$("alT").textContent=al.length?(al.length===1?"تنبيه واحد":al.length===2?"تنبيهين":al.length+(al.length<11?" تنبيهات":" تنبيه")):x.closed?"المحل مقفل":"كل شي تمام";
+  $("alL").innerHTML=al.length?al.slice(0,3).map(a=>`<li>${a}</li>`).join("")+(al.length>3?`<li>و${al.length-3} غيرها</li>`:""):`<li>${x.closed?`يبدأ العرض المباشر ${x.openHour-12}:00 م`:`${x.open} ${x.open>=3&&x.open<=10?"طلبات":"طلب"} قيد التنفيذ، ولا واحد متأخر`}</li>`;
+  $("topL").innerHTML=bars(x.top.slice(0,5),"boxes","ما فيه طلبات إلى الآن");$("chL").innerHTML=bars((x.ch||[]).filter(c=>c.sales>0),"sales","ما فيه مبيعات إلى الآن");
+  const k=x.week;$("wk").innerHTML=!k?`<p class="empty">أول يوم في الأسبوع</p>`:[["المبيعات (ريال)","sales"],["الطلبات","orders"]].map(([n,q])=>{const c=k.prev.partial?null:pct(k[q],k.prev[q]);return `<div class="row"><span>${n}</span><b>${N(f(k[q]))} ${c==null?"":`<small class="${c>0?"up":c<0?"down":""}"><span class="n">${c>0?"▲":c<0?"▼":""} ${Math.abs(c)}%</span></small>`}</b></div>`;}).join("")+`<div class="note">مقابل نفس الأيام من الأسبوع الماضي</div>`;
+  const first=seen==null;$("tick").innerHTML=`<h2>آخر الطلبات</h2>`+(x.recent.length?x.recent.map(o=>`<div class="o ${!first&&!seen.has(o.num)?"new":""}"><b class="n">#${esc(o.num)}</b>${esc(o.src)}${o.total==null?"":` <b class="n">${f(o.total)}</b>`}<span>${new Date(o.at).toLocaleTimeString(LOC,{hour:"numeric",minute:"2-digit",timeZone:TZ})}</span></div>`).join(""):`<span class="empty" style="margin:0">ما وصل طلب إلى الآن</span>`);
+  if(first||seen.day!==x.day){seen=new Set();seen.day=x.day;}x.recent.forEach(o=>seen.add(o.num));
+  draw();tick();
+}
+async function load(){
+  try{const r=await fetch("/api/dash/live",{cache:"no-store",credentials:"same-origin"});
+    if(r.status===401){$("lock").hidden=false;setTimeout(()=>$("lockCode").focus(),50);return;}
+    $("lock").hidden=true;if(!r.ok)throw 0;const j=await r.json();skew=j.now-Date.now();okAt=Date.now();x=j;render();
+  }catch{if(!x)$("liveT").textContent="ما فيه اتصال، أعيد المحاولة";tick();}
+}
+$("lockForm").addEventListener("submit",async e=>{e.preventDefault();$("lockErr").textContent="";
+  try{const r=await fetch("/api/tv/login",{method:"POST",headers:{"content-type":"application/json"},credentials:"same-origin",body:JSON.stringify({code:$("lockCode").value})}),j=await r.json().catch(()=>({}));
+    if(!r.ok){$("lockErr").textContent=j.error||"ما انفتح، حاول مرة ثانية";return;}$("lockCode").value="";load();}catch{$("lockErr").textContent="ما فيه اتصال، حاول مرة ثانية";}});
+setInterval(tick,1000);load();setInterval(load,15e3);if(document.fonts)document.fonts.ready.then(()=>x&&draw());
+</script>
+</body>
+</html>
