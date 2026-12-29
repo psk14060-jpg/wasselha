@@ -596,9 +596,10 @@ const server = http.createServer(async (req, res) => {
       try { return send(res, 200, range === "week" || range === "month" ? await rangeView(pool, range, String(url.searchParams.get("d") || ""), await appsRows(pool)) : await dayView(pool, String(url.searchParams.get("d") || ""), await appsRows(pool))); }
       catch (e) { console.log("dayview: " + e.message); return send(res, 500, { error: "ما قدرت أجيب اليوم" }); }
     }
-    if ((p === "/tv" || p === "/tv2") && req.method === "GET") {
-      // /tv: the page itself holds no numbers; it asks for Hassan's code when the device has no TV session (tvAuthed)
-      res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", p.slice(1) + ".html")));
+    if (["/tv", "/tv2", "/tv-old"].includes(p) && req.method === "GET") {
+      // the pages hold no numbers; they ask for Hassan's code when the device has no TV session (tvAuthed).
+      // Hassan 2026-12-29 («اعتمدها»): /tv is the live screen, /tv2 keeps working, the earlier page stays at /tv-old
+      res.writeHead(200, pageHeaders); return res.end(fs.readFileSync(path.join(__dirname, "public", p === "/tv-old" ? "tv.html" : "tv2.html")));
     }
     if ((p === "/api/dash/tv" || p === "/api/dash/admin") && req.method === "GET") {
       const kind = p.endsWith("admin") ? "admin" : "tv";
