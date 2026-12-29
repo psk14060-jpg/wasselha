@@ -954,7 +954,7 @@ import { webReminder, reminderChoice, reminderPicks } from "../webremind.mjs";
   assert.deepEqual(showDay(at("2026-12-29T13:40:00")), { today: "2026-12-29", closed: true, day: "2026-12-28" });
   assert.deepEqual(showDay(at("2026-12-29T15:00:00")), { today: "2026-12-29", closed: false, day: "2026-12-29" });
   assert.deepEqual(showDay(at("2026-12-30T00:40:00")), { today: "2026-12-29", closed: false, day: "2026-12-29" });
-  assert.deepEqual(curveOf([{ created: at("2026-12-28T20:00:00"), total: 50, delivery_fee: 10 }, { created: at("2026-12-29T16:00:00"), total: 65 }], [{ at: at("2026-12-29T17:00:00"), amount: 20 }], "2026-12-29"), [[0, 40], [600, 105], [660, 85]]);
+  assert.deepEqual(curveOf([{ type: "del", source: "wa", created: at("2026-12-28T20:00:00"), total: 50, area: "الحمراء (توصيل 10 ر)" }, { created: at("2026-12-29T16:00:00"), total: 65 }], [{ at: at("2026-12-29T17:00:00"), amount: 20 }], "2026-12-29"), [[0, 40], [600, 105], [660, 85]]);
   assert.ok(!/\d{7}|سارة/.test(JSON.stringify(guardForTv([{ kind: "lost", text: "اعتمدتوا طلب 0500000001 (سارة)" }]))));
   console.log("✓ live screen: day shown, running total, no customer data");
 }

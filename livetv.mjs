@@ -38,7 +38,7 @@ export async function liveTv(pool, now = Date.now()) {
   const days = [...await past(pool, today, now), ...await collectDays(pool, today, today)];
   const row = d => sumDays(days, d, d), t = row(day);
   const [lw] = await collectDays(pool, last, last, cut), lf = cut == null ? lw : (await collectDays(pool, last, last))[0];
-  const live = (await pool.query(`SELECT id, num, op_day::text AS d, source, type, status, items, total, delivery_fee, created, confirmed_at, due, travel_min, note, pay FROM orders
+  const live = (await pool.query(`SELECT id, num, op_day::text AS d, source, type, status, area, items, total, delivery_fee, created, confirmed_at, due, travel_min, note, pay FROM orders
     WHERE op_day = ANY($1::date[]) AND status IN ('new','prep','ready','out','done') ORDER BY created`, [[...new Set([today, day, last])]])).rows;
   const rets = (await pool.query("SELECT op_day::text AS d, amount, at FROM returns_waste WHERE kind='return' AND op_day = ANY($1::date[])", [[day, last]])).rows;
   const direct = d => live.filter(o => o.d === d && !APPS.includes(o.source)), priced = d => direct(d).filter(o => o.total != null), of = d => rets.filter(r => r.d === d);
